@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
-import { useReducedMotion } from 'motion/react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   ArrowRight,
   Check,
@@ -29,16 +29,17 @@ export interface FirstTimeTourProps {
 
 export type TourStep =
   | 'welcome'
-  | 'profile_icon'          // Step 1 of 10
-  | 'edit_profile'          // Step 2 of 10
-  | 'feedback_drawer'       // Step 3 of 10
-  | 'feedback_screen'       // Step 4 of 10
-  | 'semester_selector'     // Step 5 of 10
-  | 'estimated_lab'         // Step 6 of 10
-  | 'marks_entry'           // Step 7 of 10
-  | 'change_total_marks'    // Step 8 of 10 (2 beats)
-  | 'target_simulator'      // Step 9 of 10
-  | 'grades_of_choice'      // Step 10 of 10
+  | 'profile_icon'          // Step 1 of 11
+  | 'edit_profile'          // Step 2 of 11
+  | 'feedback_drawer'       // Step 3 of 11
+  | 'refer_friend'          // Step 4 of 11
+  | 'feedback_screen'       // Step 5 of 11
+  | 'semester_selector'     // Step 6 of 11
+  | 'estimated_lab'         // Step 7 of 11
+  | 'marks_entry'           // Step 8 of 11
+  | 'change_total_marks'    // Step 9 of 11 (2 beats)
+  | 'target_simulator'      // Step 10 of 11
+  | 'grades_of_choice'      // Step 11 of 11
   | 'finish';
 
 interface TargetRect {
@@ -55,7 +56,7 @@ interface CardPosition {
   arrowX: number;
 }
 
-const TOTAL_STEPS = 10;
+const TOTAL_STEPS = 11;
 
 // Brand colors from official CalCredit logo
 // Light theme: stroke="#E23B22"
@@ -71,6 +72,21 @@ function safeScrollIntoView(el: HTMLElement, options?: ScrollIntoViewOptions) {
       el.scrollIntoView(true);
     } catch {}
   }
+}
+
+function findScrollableAncestor(el: HTMLElement): HTMLElement | null {
+  let parent = el.parentElement;
+  while (parent && parent !== document.body && parent !== document.documentElement) {
+    const style = window.getComputedStyle(parent);
+    if (
+      (style.overflowY === 'auto' || style.overflowY === 'scroll') &&
+      parent.scrollHeight > parent.clientHeight + 2
+    ) {
+      return parent;
+    }
+    parent = parent.parentElement;
+  }
+  return null;
 }
 
 function findVisibleTarget(selector: string): HTMLElement | null {
@@ -212,13 +228,21 @@ export const FirstTimeTour: React.FC<FirstTimeTourProps> = ({
   );
 
   useLayoutEffect(() => {
-    if (cardRef.current) {
-      const h = cardRef.current.offsetHeight;
-      if (h > 0 && Math.abs(h - cardHeight) > 4) {
-        setCardHeight(h);
+    const node = cardRef.current;
+    if (!node) return;
+    const syncHeight = () => {
+      const h = Math.round(node.offsetHeight);
+      if (h > 0) {
+        setCardHeight((prev) => (Math.abs(h - prev) > 2 ? h : prev));
       }
+    };
+    syncHeight();
+    if (typeof ResizeObserver !== 'undefined') {
+      const observer = new ResizeObserver(syncHeight);
+      observer.observe(node);
+      return () => observer.disconnect();
     }
-  }, [cardHeight, currentStep, totalMarksBeat]);
+  }, [currentStep, totalMarksBeat, isOpen]);
 
   // Exact theme-matching pen color
   const isDark =
@@ -369,6 +393,8 @@ export const FirstTimeTour: React.FC<FirstTimeTourProps> = ({
           return '#tour-edit-profile, [data-tour="edit-profile"]';
         case 'feedback_drawer':
           return '#tour-profile-feedback, [data-tour="profile-feedback"]';
+        case 'refer_friend':
+          return '#tour-profile-refer, [data-tour="profile-refer"]';
         case 'feedback_screen':
           return '#feedback-hub-heading, [data-tour="feedback-hub-text"], #tour-feedback-header h1, #tour-feedback-header';
         case 'semester_selector':
@@ -424,7 +450,7 @@ export const FirstTimeTour: React.FC<FirstTimeTourProps> = ({
 
           setPenDrawn(true);
 
-          // Refine measurement after ongoing animations settle
+          // Refine measurement after ongoing animations/scroll settle
           if (refineTimerRef.current !== null) {
             window.clearTimeout(refineTimerRef.current);
           }
@@ -452,7 +478,7 @@ export const FirstTimeTour: React.FC<FirstTimeTourProps> = ({
                 }
               }
             } catch {}
-          }, 140);
+          }, 260);
         }
       };
 
@@ -469,27 +495,63 @@ export const FirstTimeTour: React.FC<FirstTimeTourProps> = ({
             }
             const isHeader = element.closest('header') !== null;
             const curRect = element.getBoundingClientRect();
+            const scrollParent = isHeader ? null : findScrollableAncestor(element);
+            const containerRect = scrollParent ? scrollParent.getBoundingClientRect() : null;
+            const visibleTop = Math.max(20, containerRect ? containerRect.top + 16 : 20);
+            const visibleBottom = Math.min(
+              (window.innerHeight || 800) - 20,
+              containerRect ? containerRect.bottom - 16 : (window.innerHeight || 800) - 20
+            );
             const inViewport =
-              curRect.top >= 20 &&
-              curRect.bottom <= (window.innerHeight || 800) - 20 &&
+              curRect.top >= visibleTop &&
+              curRect.bottom <= visibleBottom &&
               curRect.left >= 0 &&
               curRect.right <= (window.innerWidth || 400);
 
             const needsScroll = !isHeader && !inViewport;
 
             if (needsScroll) {
-              safeScrollIntoView(element, { block: 'center', behavior: 'auto' });
+              safeScrollIntoView(element, {
+                block: 'center',
+                behavior: reduceMotion ? 'auto' : 'smooth',
+              });
 
-              // Allow browser layout and scroll to settle before measuring
-              window.setTimeout(() => {
+              let prevTop = Math.round(curRect.top);
+              let stableChecks = 0;
+              const waitForScrollSettle = (checks = 0) => {
                 if (currentStepRef.current !== step) return;
-                const settledElement = findVisibleTarget(selector);
-                if (settledElement) {
-                  applyTargetMeasurement(settledElement, selector, step);
-                } else if (attempt < maxAttempts) {
-                  pollTimerRef.current = window.setTimeout(pollForElement, 50);
+                const settledEl = findVisibleTarget(selector);
+                if (!settledEl) {
+                  if (attempt < maxAttempts) {
+                    pollTimerRef.current = window.setTimeout(pollForElement, 50);
+                  }
+                  return;
                 }
-              }, 100);
+                const r = settledEl.getBoundingClientRect();
+                const curTop = Math.round(r.top);
+                const sParent = findScrollableAncestor(settledEl);
+                const sRect = sParent ? sParent.getBoundingClientRect() : null;
+                const vTop = Math.max(12, sRect ? sRect.top + 12 : 12);
+                const vBottom = Math.min(
+                  (window.innerHeight || 800) - 12,
+                  sRect ? sRect.bottom - 12 : (window.innerHeight || 800) - 12
+                );
+                const nowInView = curTop >= vTop && r.bottom <= vBottom;
+                if (Math.abs(curTop - prevTop) <= 1 && nowInView) {
+                  stableChecks += 1;
+                } else {
+                  stableChecks = 0;
+                }
+                prevTop = curTop;
+
+                if (stableChecks >= 2 || checks >= 16) {
+                  applyTargetMeasurement(settledEl, selector, step);
+                } else {
+                  pollTimerRef.current = window.setTimeout(() => waitForScrollSettle(checks + 1), 60);
+                }
+              };
+
+              pollTimerRef.current = window.setTimeout(() => waitForScrollSettle(0), reduceMotion ? 60 : 120);
               return;
             }
 
@@ -511,7 +573,7 @@ export const FirstTimeTour: React.FC<FirstTimeTourProps> = ({
 
       pollForElement();
     },
-    [cardHeight, getStepTargetSelector]
+    [cardHeight, getStepTargetSelector, reduceMotion]
   );
 
   // Navigate to real screens for each step and measure
@@ -541,6 +603,7 @@ export const FirstTimeTour: React.FC<FirstTimeTourProps> = ({
           break;
 
         case 'feedback_drawer':
+        case 'refer_friend':
           closeMaxEditor();
           openProfile();
           break;
@@ -678,8 +741,99 @@ export const FirstTimeTour: React.FC<FirstTimeTourProps> = ({
       })()
     : '';
 
-  // Smart computed positioning and arrow offset
-  const cardPos = computeCardPosition(targetRect, currentStep, cardHeight);
+  // Use last settled cardPosition during brief step transitions so card glides smoothly instead of snapping
+  const cardPos = targetRect ? computeCardPosition(targetRect, currentStep, cardHeight) : cardPosition;
+
+  const smoothEase: [number, number, number, number] = [0.22, 1, 0.36, 1];
+  const cardSpring = reduceMotion
+    ? { duration: 0 }
+    : { type: 'spring' as const, stiffness: 300, damping: 32, mass: 0.85 };
+
+  const handleStepNext = (next: TourStep) => navigateToStep(next);
+
+  const renderStepMeta = (): {
+    stepNumber: number;
+    title: string;
+    subtitle?: string;
+    compactTitle?: boolean;
+    onNext: () => void;
+  } | null => {
+    switch (currentStep) {
+      case 'profile_icon':
+        return { stepNumber: 1, title: 'Your profile lives here.', onNext: () => handleStepNext('edit_profile') };
+      case 'edit_profile':
+        return { stepNumber: 2, title: 'Edit your profile. Keep your details up to date.', onNext: () => handleStepNext('feedback_drawer') };
+      case 'feedback_drawer':
+        return { stepNumber: 3, title: 'Feedback is here.', onNext: () => handleStepNext('refer_friend') };
+      case 'refer_friend':
+        return {
+          stepNumber: 4,
+          title: 'Share CalCredit with classmates.',
+          subtitle: 'Copy the invite message or share directly on WhatsApp and Instagram.',
+          onNext: () => handleStepNext('feedback_screen'),
+        };
+      case 'feedback_screen':
+        return { stepNumber: 5, title: 'Tell us what to improve or report a problem.', onNext: () => handleStepNext('semester_selector') };
+      case 'semester_selector':
+        return { stepNumber: 6, title: 'Choose or change your semester here.', onNext: () => handleStepNext('estimated_lab') };
+      case 'estimated_lab':
+        return {
+          stepNumber: 7,
+          title: 'Projects missing lab & activity marks to preview your grade early.',
+          compactTitle: true,
+          onNext: () => handleStepNext('marks_entry'),
+        };
+      case 'marks_entry':
+        return { stepNumber: 8, title: 'Enter your marks here. Your grade updates live.', onNext: () => handleStepNext('change_total_marks') };
+      case 'change_total_marks':
+        return {
+          stepNumber: 9,
+          title:
+            totalMarksBeat === 1
+              ? 'Maximum marks not out of 50?'
+              : 'Teachers set different totals. Match it to your paper.',
+          onNext: () => {
+            if (totalMarksBeat === 1) {
+              const pencilBtn = document.querySelector(
+                '#tour-test-max-pencil-1, [data-tour="test-max-pencil"]'
+              ) as HTMLButtonElement | null;
+              const editor = document.querySelector(
+                '#tour-test-max-editor-1, [data-tour="test-max-editor"]'
+              );
+              if (pencilBtn && !editor) {
+                pencilBtn.click();
+              }
+              setTotalMarksBeat(2);
+              setPenDrawn(false);
+              window.setTimeout(() => {
+                measureTarget('change_total_marks', 2);
+              }, 80);
+            } else {
+              closeMaxEditor();
+              navigateToStep('target_simulator');
+            }
+          },
+        };
+      case 'target_simulator':
+        return {
+          stepNumber: 10,
+          title: 'Pick a target grade. See the marks you need.',
+          subtitle: 'Calculates the exact exam score required based on your continuous assessment.',
+          onNext: () => handleStepNext('grades_of_choice'),
+        };
+      case 'grades_of_choice':
+        return {
+          stepNumber: 11,
+          title: 'Already know your grades? Enter them here.',
+          subtitle: 'Get your semester GPA without entering any marks.',
+          onNext: () => handleStepNext('finish'),
+        };
+      default:
+        return null;
+    }
+  };
+
+  const activeStepMeta = renderStepMeta();
 
   return (
     <div
@@ -688,509 +842,213 @@ export const FirstTimeTour: React.FC<FirstTimeTourProps> = ({
       aria-modal="true"
       aria-label="Welcome Tour"
     >
-      {/* Background layer: clean, transparent, no dark spotlight, no glassmorphism */}
-      <div className="absolute inset-0 bg-slate-900/25 pointer-events-none" />
+      {/* Background layer */}
+      <motion.div
+        initial={reduceMotion ? false : { opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={{ duration: reduceMotion ? 0 : 0.25, ease: smoothEase }}
+        className="absolute inset-0 bg-slate-900/25 pointer-events-none"
+      />
 
       {/* SVG Canvas for the Hand-Drawn Red Pen matching CalCredit logo stroke */}
-      {targetRect && (
-        <svg
-          className="fixed inset-0 w-full h-full pointer-events-none z-[85]"
-          aria-hidden="true"
-        >
-          <path
-            d={circlePath}
-            fill="none"
-            stroke={penColor}
-            strokeWidth={3}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            pathLength={100}
-            strokeDasharray={100}
-            strokeDashoffset={reduceMotion || penDrawn ? 0 : 100}
-            style={{
-              transition: reduceMotion
-                ? 'none'
-                : 'stroke-dashoffset 0.45s cubic-bezier(0.16, 1, 0.3, 1)',
-            }}
-          />
-        </svg>
-      )}
+      <AnimatePresence>
+        {targetRect && (
+          <motion.svg
+            key={`${currentStep}-${totalMarksBeat}-ring`}
+            initial={reduceMotion ? false : { opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={reduceMotion ? undefined : { opacity: 0 }}
+            transition={{ duration: reduceMotion ? 0 : 0.2, ease: smoothEase }}
+            className="fixed inset-0 w-full h-full pointer-events-none z-[85]"
+            aria-hidden="true"
+          >
+            <path
+              d={circlePath}
+              fill="none"
+              stroke={penColor}
+              strokeWidth={3}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              pathLength={100}
+              strokeDasharray={100}
+              strokeDashoffset={reduceMotion || penDrawn ? 0 : 100}
+              style={{
+                transition: reduceMotion
+                  ? 'none'
+                  : 'stroke-dashoffset 0.52s cubic-bezier(0.22, 1, 0.36, 1)',
+              }}
+            />
+          </motion.svg>
+        )}
+      </AnimatePresence>
 
       {/* Main Tour Content Card container */}
       <div className="fixed inset-0 pointer-events-none z-[90]">
-        {/* STEP 0: Welcome Card */}
-        {currentStep === 'welcome' && (
-          <div className="pointer-events-auto absolute inset-0 flex items-center justify-center p-4">
-            <div className="w-full max-w-sm rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1e1e22] p-6 shadow-2xl text-left">
-              <div
-                className="flex h-11 w-11 items-center justify-center rounded-xl bg-red-50 dark:bg-red-950/40"
-                style={{ color: penColor }}
-              >
-                <Sparkles className="h-6 w-6" aria-hidden="true" />
-              </div>
-              <h2 className="mt-4 font-heading text-lg font-black text-[#172554] dark:text-[#f1f1f3] leading-snug">
-                Your CEG GPA, calculated the right way.
-              </h2>
-              <p className="mt-1.5 text-xs text-slate-600 dark:text-slate-400 font-semibold">
-                Take a 30-second tour.
-              </p>
-              <div className="mt-6 flex items-center gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => navigateToStep('profile_icon')}
-                  className="flex-1 min-h-11 inline-flex items-center justify-center gap-2 rounded-xl bg-[#172554] px-4 text-xs font-bold text-white hover:bg-[#1e3a8a] active:scale-98 transition-transform cursor-pointer"
+        <AnimatePresence mode="wait">
+          {/* STEP 0: Welcome Card */}
+          {currentStep === 'welcome' && (
+            <motion.div
+              key="tour-welcome"
+              initial={reduceMotion ? false : { opacity: 0, scale: 0.95, y: 12 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={reduceMotion ? undefined : { opacity: 0, scale: 0.97, y: -8 }}
+              transition={{ duration: reduceMotion ? 0 : 0.26, ease: smoothEase }}
+              className="pointer-events-auto absolute inset-0 flex items-center justify-center p-4"
+            >
+              <div className="w-full max-w-sm rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1e1e22] p-6 shadow-2xl text-left">
+                <div
+                  className="flex h-11 w-11 items-center justify-center rounded-xl bg-red-50 dark:bg-red-950/40"
+                  style={{ color: penColor }}
                 >
-                  <span>Show me</span>
-                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                </button>
-                <button
-                  type="button"
-                  onClick={handleClose}
-                  className="min-h-11 px-4 text-xs font-bold text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 cursor-pointer"
+                  <Sparkles className="h-6 w-6" aria-hidden="true" />
+                </div>
+                <h2 className="mt-4 font-heading text-lg font-black text-[#172554] dark:text-[#f1f1f3] leading-snug">
+                  Your CEG GPA, calculated the right way.
+                </h2>
+                <p className="mt-1.5 text-xs text-slate-600 dark:text-slate-400 font-semibold">
+                  Take a quick tour.
+                </p>
+                <div className="mt-6 flex items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => navigateToStep('profile_icon')}
+                    className="flex-1 min-h-11 inline-flex items-center justify-center gap-2 rounded-xl bg-[#172554] px-4 text-xs font-bold text-white hover:bg-[#1e3a8a] active:scale-98 transition-transform cursor-pointer"
+                  >
+                    <span>Show me</span>
+                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleClose}
+                    className="min-h-11 px-4 text-xs font-bold text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 cursor-pointer"
+                  >
+                    Skip
+                  </button>
+                </div>
+              </div>
+            </motion.div>
+          )}
+
+          {/* STEPS 1-11: Smooth gliding tooltip card with cross-fading step copy */}
+          {activeStepMeta && (
+            <motion.div
+              key="tour-tooltip-shell"
+              ref={cardRef}
+              initial={reduceMotion ? false : { opacity: 0, scale: 0.96, top: cardPos.top, left: cardPos.left }}
+              animate={{
+                opacity: targetRect ? 1 : 0.92,
+                scale: 1,
+                top: cardPos.top,
+                left: cardPos.left,
+              }}
+              exit={reduceMotion ? undefined : { opacity: 0, scale: 0.96 }}
+              transition={cardSpring}
+              className="pointer-events-auto absolute max-w-xs w-[calc(100%-2rem)] rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1e1e22] p-5 shadow-2xl text-left"
+              style={{ willChange: 'top, left, opacity' }}
+            >
+              {/* Visual Pointer Arrow pointing directly into the circled target button */}
+              {targetRect && (
+                <motion.div
+                  animate={{ left: cardPos.arrowX - 7 }}
+                  transition={cardSpring}
+                  className={`absolute w-3.5 h-3.5 rotate-45 border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1e1e22] shadow-xs ${
+                    cardPos.placement === 'below'
+                      ? '-top-2 border-t border-l'
+                      : '-bottom-2 border-b border-r'
+                  }`}
+                  aria-hidden="true"
+                />
+              )}
+
+              <AnimatePresence mode="wait" initial={false}>
+                <motion.div
+                  key={`${currentStep}-${totalMarksBeat}`}
+                  initial={reduceMotion ? false : { opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={reduceMotion ? undefined : { opacity: 0, y: -4 }}
+                  transition={{ duration: reduceMotion ? 0 : 0.18, ease: smoothEase }}
                 >
-                  Skip
-                </button>
+                  <div className="flex items-start gap-2">
+                    <span
+                      className="mt-1.5 flex h-2 w-2 rounded-full shrink-0"
+                      style={{ backgroundColor: penColor }}
+                    />
+                    <div>
+                      <p
+                        className={`font-heading font-black text-[#172554] dark:text-[#f1f1f3] leading-snug ${
+                          activeStepMeta.compactTitle ? 'text-xs' : 'text-sm'
+                        }`}
+                      >
+                        {activeStepMeta.title}
+                      </p>
+                      {activeStepMeta.subtitle && (
+                        <p className="mt-1 text-xs font-medium text-slate-600 dark:text-slate-400">
+                          {activeStepMeta.subtitle}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                  <div className="mt-4 flex items-center justify-between gap-3">
+                    <button
+                      type="button"
+                      onClick={handleClose}
+                      className="min-h-11 px-1 text-xs font-bold text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 cursor-pointer"
+                    >
+                      Skip tour
+                    </button>
+                    <div className="flex items-center gap-2.5">
+                      <span className="text-xs font-bold text-slate-500 dark:text-slate-400">
+                        Step <span className="font-numeric tabular-nums">{activeStepMeta.stepNumber}</span> of{' '}
+                        <span className="font-numeric tabular-nums">{TOTAL_STEPS}</span>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={activeStepMeta.onNext}
+                        className="inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-[#172554] px-3.5 text-xs font-bold text-white hover:bg-[#1e3a8a] active:scale-95 transition-transform cursor-pointer"
+                      >
+                        <span>Next</span>
+                        <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
+                    </div>
+                  </div>
+                </motion.div>
+              </AnimatePresence>
+            </motion.div>
+          )}
+
+          {/* FINISH CARD: Appears after final step */}
+          {currentStep === 'finish' && (
+            <motion.div
+              key="tour-finish"
+              initial={reduceMotion ? false : { opacity: 0, scale: 0.95, y: 12 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={reduceMotion ? undefined : { opacity: 0, scale: 0.97, y: -8 }}
+              transition={{ duration: reduceMotion ? 0 : 0.26, ease: smoothEase }}
+              className="pointer-events-auto absolute inset-0 flex items-center justify-center p-4"
+            >
+              <div className="w-full max-w-sm rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1e1e22] p-6 shadow-2xl text-left">
+                <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600">
+                  <Check className="h-6 w-6 stroke-[3]" aria-hidden="true" />
+                </div>
+
+                <h2 className="mt-4 font-heading text-lg font-black text-[#172554] dark:text-[#f1f1f3] leading-snug">
+                  You're set. Replay this tour anytime from Profile.
+                </h2>
+
+                <div className="mt-6">
+                  <button
+                    type="button"
+                    onClick={handleClose}
+                    className="w-full min-h-11 inline-flex items-center justify-center gap-2 rounded-xl bg-[#172554] px-4 text-xs font-bold text-white hover:bg-[#1e3a8a] active:scale-98 transition-transform cursor-pointer"
+                  >
+                    <span>Start calculating</span>
+                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                </div>
               </div>
-            </div>
-          </div>
-        )}
-
-        {/* STEPS 1-10: Smart positioned tooltip card with directional arrow pointing to target */}
-        {currentStep !== 'welcome' && currentStep !== 'finish' && (
-          <div
-            ref={cardRef}
-            className="pointer-events-auto absolute max-w-xs w-[calc(100%-2rem)] rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1e1e22] p-5 shadow-2xl text-left transition-[top,left] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none"
-            style={{
-              top: cardPosition.top,
-              left: cardPosition.left,
-            }}
-          >
-            {/* Visual Pointer Arrow pointing directly into the circled target button */}
-            {targetRect && (
-              <div
-                className={`absolute w-3.5 h-3.5 rotate-45 border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1e1e22] shadow-xs ${
-                  cardPos.placement === 'below'
-                    ? '-top-2 border-t border-l'
-                    : '-bottom-2 border-b border-r'
-                }`}
-                style={{ left: cardPos.arrowX - 7 }}
-                aria-hidden="true"
-              />
-            )}
-
-            {/* STEP 1: Profile Icon (Step 1 of 10) */}
-            {currentStep === 'profile_icon' && (
-              <>
-                <div className="flex items-center gap-2">
-                  <span className="flex h-2 w-2 rounded-full shrink-0" style={{ backgroundColor: penColor }} />
-                  <p className="font-heading text-sm font-black text-[#172554] dark:text-[#f1f1f3]">
-                    Your profile lives here.
-                  </p>
-                </div>
-                <div className="mt-4 flex items-center justify-between gap-3">
-                  <button
-                    type="button"
-                    onClick={handleClose}
-                    className="text-xs font-bold text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 cursor-pointer"
-                  >
-                    Skip tour
-                  </button>
-                  <div className="flex items-center gap-2.5">
-                    <span className="text-[11px] font-bold text-slate-400">
-                      Step <span className="font-numeric tabular-nums">1</span> of{' '}
-                      <span className="font-numeric tabular-nums">{TOTAL_STEPS}</span>
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => navigateToStep('edit_profile')}
-                      className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-[#172554] px-3.5 text-xs font-bold text-white hover:bg-[#1e3a8a] active:scale-95 transition-transform cursor-pointer"
-                    >
-                      <span>Next</span>
-                      <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
-                    </button>
-                  </div>
-                </div>
-              </>
-            )}
-
-            {/* STEP 2: Edit Profile Button in Drawer (Step 2 of 10) */}
-            {currentStep === 'edit_profile' && (
-              <>
-                <div className="flex items-center gap-2">
-                  <span className="flex h-2 w-2 rounded-full shrink-0" style={{ backgroundColor: penColor }} />
-                  <p className="font-heading text-sm font-black text-[#172554] dark:text-[#f1f1f3]">
-                    Edit your profile. Keep your details up to date.
-                  </p>
-                </div>
-                <div className="mt-4 flex items-center justify-between gap-3">
-                  <button
-                    type="button"
-                    onClick={handleClose}
-                    className="text-xs font-bold text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 cursor-pointer"
-                  >
-                    Skip tour
-                  </button>
-                  <div className="flex items-center gap-2.5">
-                    <span className="text-[11px] font-bold text-slate-400">
-                      Step <span className="font-numeric tabular-nums">2</span> of{' '}
-                      <span className="font-numeric tabular-nums">{TOTAL_STEPS}</span>
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => navigateToStep('feedback_drawer')}
-                      className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-[#172554] px-3.5 text-xs font-bold text-white hover:bg-[#1e3a8a] active:scale-95 transition-transform cursor-pointer"
-                    >
-                      <span>Next</span>
-                      <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
-                    </button>
-                  </div>
-                </div>
-              </>
-            )}
-
-            {/* STEP 3: Feedback Item in Drawer (Step 3 of 10) */}
-            {currentStep === 'feedback_drawer' && (
-              <>
-                <div className="flex items-center gap-2">
-                  <span className="flex h-2 w-2 rounded-full shrink-0" style={{ backgroundColor: penColor }} />
-                  <p className="font-heading text-sm font-black text-[#172554] dark:text-[#f1f1f3]">
-                    Feedback is here.
-                  </p>
-                </div>
-                <div className="mt-4 flex items-center justify-between gap-3">
-                  <button
-                    type="button"
-                    onClick={handleClose}
-                    className="text-xs font-bold text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 cursor-pointer"
-                  >
-                    Skip tour
-                  </button>
-                  <div className="flex items-center gap-2.5">
-                    <span className="text-[11px] font-bold text-slate-400">
-                      Step <span className="font-numeric tabular-nums">3</span> of{' '}
-                      <span className="font-numeric tabular-nums">{TOTAL_STEPS}</span>
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => navigateToStep('feedback_screen')}
-                      className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-[#172554] px-3.5 text-xs font-bold text-white hover:bg-[#1e3a8a] active:scale-95 transition-transform cursor-pointer"
-                    >
-                      <span>Next</span>
-                      <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
-                    </button>
-                  </div>
-                </div>
-              </>
-            )}
-
-            {/* STEP 4: Feedback Screen (Step 4 of 10) - Points to Feedback Hub text without hiding it */}
-            {currentStep === 'feedback_screen' && (
-              <>
-                <div className="flex items-center gap-2">
-                  <span className="flex h-2 w-2 rounded-full shrink-0" style={{ backgroundColor: penColor }} />
-                  <p className="font-heading text-sm font-black text-[#172554] dark:text-[#f1f1f3]">
-                    Tell us what to improve or report a problem.
-                  </p>
-                </div>
-                <div className="mt-4 flex items-center justify-between gap-3">
-                  <button
-                    type="button"
-                    onClick={handleClose}
-                    className="text-xs font-bold text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 cursor-pointer"
-                  >
-                    Skip tour
-                  </button>
-                  <div className="flex items-center gap-2.5">
-                    <span className="text-[11px] font-bold text-slate-400">
-                      Step <span className="font-numeric tabular-nums">4</span> of{' '}
-                      <span className="font-numeric tabular-nums">{TOTAL_STEPS}</span>
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => navigateToStep('semester_selector')}
-                      className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-[#172554] px-3.5 text-xs font-bold text-white hover:bg-[#1e3a8a] active:scale-95 transition-transform cursor-pointer"
-                    >
-                      <span>Next</span>
-                      <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
-                    </button>
-                  </div>
-                </div>
-              </>
-            )}
-
-            {/* STEP 5: Semester Selector (Step 5 of 10) - Points to header dropdown without hiding it */}
-            {currentStep === 'semester_selector' && (
-              <>
-                <div className="flex items-center gap-2">
-                  <span className="flex h-2 w-2 rounded-full shrink-0" style={{ backgroundColor: penColor }} />
-                  <p className="font-heading text-sm font-black text-[#172554] dark:text-[#f1f1f3]">
-                    Choose or change your semester here.
-                  </p>
-                </div>
-                <div className="mt-4 flex items-center justify-between gap-3">
-                  <button
-                    type="button"
-                    onClick={handleClose}
-                    className="text-xs font-bold text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 cursor-pointer"
-                  >
-                    Skip tour
-                  </button>
-                  <div className="flex items-center gap-2.5">
-                    <span className="text-[11px] font-bold text-slate-400">
-                      Step <span className="font-numeric tabular-nums">5</span> of{' '}
-                      <span className="font-numeric tabular-nums">{TOTAL_STEPS}</span>
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => navigateToStep('estimated_lab')}
-                      className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-[#172554] px-3.5 text-xs font-bold text-white hover:bg-[#1e3a8a] active:scale-95 transition-transform cursor-pointer"
-                    >
-                      <span>Next</span>
-                      <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
-                    </button>
-                  </div>
-                </div>
-              </>
-            )}
-
-            {/* STEP 6: Estimated Lab & Activity Average (Step 6 of 10) */}
-            {currentStep === 'estimated_lab' && (
-              <>
-                <div className="flex items-start gap-2">
-                  <span className="mt-1 flex h-2 w-2 rounded-full shrink-0" style={{ backgroundColor: penColor }} />
-                  <div>
-                    <p className="font-heading text-xs font-black text-[#172554] dark:text-[#f1f1f3] leading-snug">
-                      Projects missing lab &amp; activity marks to preview your grade early.
-                    </p>
-                  </div>
-                </div>
-                <div className="mt-4 flex items-center justify-between gap-3">
-                  <button
-                    type="button"
-                    onClick={handleClose}
-                    className="text-xs font-bold text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 cursor-pointer"
-                  >
-                    Skip tour
-                  </button>
-                  <div className="flex items-center gap-2.5">
-                    <span className="text-[11px] font-bold text-slate-400">
-                      Step <span className="font-numeric tabular-nums">6</span> of{' '}
-                      <span className="font-numeric tabular-nums">{TOTAL_STEPS}</span>
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => navigateToStep('marks_entry')}
-                      className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-[#172554] px-3.5 text-xs font-bold text-white hover:bg-[#1e3a8a] active:scale-95 transition-transform cursor-pointer"
-                    >
-                      <span>Next</span>
-                      <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
-                    </button>
-                  </div>
-                </div>
-              </>
-            )}
-
-            {/* STEP 7: Real Marks Entry Field (Step 7 of 10) */}
-            {currentStep === 'marks_entry' && (
-              <>
-                <div className="flex items-center gap-2">
-                  <span className="flex h-2 w-2 rounded-full shrink-0" style={{ backgroundColor: penColor }} />
-                  <p className="font-heading text-sm font-black text-[#172554] dark:text-[#f1f1f3]">
-                    Enter your marks here. Your grade updates live.
-                  </p>
-                </div>
-                <div className="mt-4 flex items-center justify-between gap-3">
-                  <button
-                    type="button"
-                    onClick={handleClose}
-                    className="text-xs font-bold text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 cursor-pointer"
-                  >
-                    Skip tour
-                  </button>
-                  <div className="flex items-center gap-2.5">
-                    <span className="text-[11px] font-bold text-slate-400">
-                      Step <span className="font-numeric tabular-nums">7</span> of{' '}
-                      <span className="font-numeric tabular-nums">{TOTAL_STEPS}</span>
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => navigateToStep('change_total_marks')}
-                      className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-[#172554] px-3.5 text-xs font-bold text-white hover:bg-[#1e3a8a] active:scale-95 transition-transform cursor-pointer"
-                    >
-                      <span>Next</span>
-                      <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
-                    </button>
-                  </div>
-                </div>
-              </>
-            )}
-
-            {/* STEP 8: Change Total Marks (Step 8 of 10, 2 beats) */}
-            {currentStep === 'change_total_marks' && (
-              <>
-                <div className="flex items-center gap-2">
-                  <span className="flex h-2 w-2 rounded-full shrink-0" style={{ backgroundColor: penColor }} />
-                  <p className="font-heading text-sm font-black text-[#172554] dark:text-[#f1f1f3]">
-                    {totalMarksBeat === 1
-                      ? 'Maximum marks not out of 50?'
-                      : 'Teachers set different totals. Match it to your paper.'}
-                  </p>
-                </div>
-                <div className="mt-4 flex items-center justify-between gap-3">
-                  <button
-                    type="button"
-                    onClick={handleClose}
-                    className="text-xs font-bold text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 cursor-pointer"
-                  >
-                    Skip tour
-                  </button>
-                  <div className="flex items-center gap-2.5">
-                    <span className="text-[11px] font-bold text-slate-400">
-                      Step <span className="font-numeric tabular-nums">8</span> of{' '}
-                      <span className="font-numeric tabular-nums">{TOTAL_STEPS}</span>
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (totalMarksBeat === 1) {
-                          // Advance to Beat 2: open the max editor popover
-                          const pencilBtn = document.querySelector(
-                            '#tour-test-max-pencil-1, [data-tour="test-max-pencil"]'
-                          ) as HTMLButtonElement | null;
-                          const editor = document.querySelector(
-                            '#tour-test-max-editor-1, [data-tour="test-max-editor"]'
-                          );
-                          if (pencilBtn && !editor) {
-                            pencilBtn.click();
-                          }
-                          setTotalMarksBeat(2);
-                          setPenDrawn(false);
-                          window.setTimeout(() => {
-                            measureTarget('change_total_marks', 2);
-                          }, 80);
-                        } else {
-                          // Beat 2 completed: close editor, restore 50, navigate to target simulator
-                          closeMaxEditor();
-                          navigateToStep('target_simulator');
-                        }
-                      }}
-                      className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-[#172554] px-3.5 text-xs font-bold text-white hover:bg-[#1e3a8a] active:scale-95 transition-transform cursor-pointer"
-                    >
-                      <span>Next</span>
-                      <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
-                    </button>
-                  </div>
-                </div>
-              </>
-            )}
-
-            {/* STEP 9: Target Grade Simulator Text (Step 9 of 10) - Scrolls down further and circles text */}
-            {currentStep === 'target_simulator' && (
-              <>
-                <div className="flex items-start gap-2">
-                  <span className="mt-1 flex h-2 w-2 rounded-full shrink-0" style={{ backgroundColor: penColor }} />
-                  <div>
-                    <p className="font-heading text-sm font-black text-[#172554] dark:text-[#f1f1f3]">
-                      Pick a target grade. See the marks you need.
-                    </p>
-                    <p className="mt-1 text-[11px] font-medium text-slate-600 dark:text-slate-400">
-                      Calculates the exact exam score required based on your continuous assessment.
-                    </p>
-                  </div>
-                </div>
-                <div className="mt-4 flex items-center justify-between gap-3">
-                  <button
-                    type="button"
-                    onClick={handleClose}
-                    className="text-xs font-bold text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 cursor-pointer"
-                  >
-                    Skip tour
-                  </button>
-                  <div className="flex items-center gap-2.5">
-                    <span className="text-[11px] font-bold text-slate-400">
-                      Step <span className="font-numeric tabular-nums">9</span> of{' '}
-                      <span className="font-numeric tabular-nums">{TOTAL_STEPS}</span>
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => navigateToStep('grades_of_choice')}
-                      className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-[#172554] px-3.5 text-xs font-bold text-white hover:bg-[#1e3a8a] active:scale-95 transition-transform cursor-pointer"
-                    >
-                      <span>Next</span>
-                      <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
-                    </button>
-                  </div>
-                </div>
-              </>
-            )}
-
-            {/* STEP 10: Enter Grades of Choice on GPA Hub (Step 10 of 10) - Positioned above button without hiding it */}
-            {currentStep === 'grades_of_choice' && (
-              <>
-                <div className="flex items-start gap-2">
-                  <span className="mt-1 flex h-2 w-2 rounded-full shrink-0" style={{ backgroundColor: penColor }} />
-                  <div>
-                    <p className="font-heading text-sm font-black text-[#172554] dark:text-[#f1f1f3]">
-                      Already know your grades? Enter them here.
-                    </p>
-                    <p className="mt-1 text-xs text-slate-600 dark:text-slate-400 font-semibold">
-                      Get your semester GPA without entering any marks.
-                    </p>
-                  </div>
-                </div>
-                <div className="mt-4 flex items-center justify-between gap-3">
-                  <button
-                    type="button"
-                    onClick={handleClose}
-                    className="text-xs font-bold text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 cursor-pointer"
-                  >
-                    Skip tour
-                  </button>
-                  <div className="flex items-center gap-2.5">
-                    <span className="text-[11px] font-bold text-slate-400">
-                      Step <span className="font-numeric tabular-nums">10</span> of{' '}
-                      <span className="font-numeric tabular-nums">{TOTAL_STEPS}</span>
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => navigateToStep('finish')}
-                      className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-[#172554] px-3.5 text-xs font-bold text-white hover:bg-[#1e3a8a] active:scale-95 transition-transform cursor-pointer"
-                    >
-                      <span>Next</span>
-                      <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
-                    </button>
-                  </div>
-                </div>
-              </>
-            )}
-          </div>
-        )}
-
-        {/* FINISH CARD: Appears after Step 10 */}
-        {currentStep === 'finish' && (
-          <div className="pointer-events-auto absolute inset-0 flex items-center justify-center p-4">
-            <div className="w-full max-w-sm rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1e1e22] p-6 shadow-2xl text-left">
-              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600">
-                <Check className="h-6 w-6 stroke-[3]" aria-hidden="true" />
-              </div>
-
-              <h2 className="mt-4 font-heading text-lg font-black text-[#172554] dark:text-[#f1f1f3] leading-snug">
-                You're set. Replay this tour anytime from Profile.
-              </h2>
-
-              <div className="mt-6">
-                <button
-                  type="button"
-                  onClick={handleClose}
-                  className="w-full min-h-11 inline-flex items-center justify-center gap-2 rounded-xl bg-[#172554] px-4 text-xs font-bold text-white hover:bg-[#1e3a8a] active:scale-98 transition-transform cursor-pointer"
-                >
-                  <span>Start calculating</span>
-                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
     </div>
   );

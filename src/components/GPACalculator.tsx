@@ -59,7 +59,7 @@ const matchesPresetSubject = (subject: SubjectData, course: (typeof PRESET_COURS
 };
 
 const findCourseSubject = (subjects: SubjectData[], course: GpaCourse, presets: PresetCourse[] = PRESET_COURSES as PresetCourse[]) =>
-  [...subjects].reverse().find((subject) => {
+  subjects.findLast((subject) => {
     if (course.electiveSlot) {
       if (subject.electiveSlot) {
         return subject.electiveSlot === course.electiveSlot && (subject.semester === undefined || subject.semester === course.semester);

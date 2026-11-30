@@ -340,13 +340,13 @@ export const ContinuousAssessmentSection: React.FC<ContinuousAssessmentSectionPr
                       <button
                         type="button"
                         onClick={handleCancelMax}
-                        className="h-9 px-2.5 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 text-xs font-bold rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
+                        className="min-h-11 px-3 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 text-xs font-bold rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
                       >
                         Cancel
                       </button>
                     </div>
                     {maxError && (
-                      <p className="mt-1.5 text-[11px] font-semibold text-rose-600 dark:text-rose-400">
+                      <p className="mt-1.5 text-xs font-semibold text-rose-600 dark:text-rose-400">
                         {maxError}
                       </p>
                     )}
@@ -431,7 +431,7 @@ export const ContinuousAssessmentSection: React.FC<ContinuousAssessmentSectionPr
                     <span className="text-xs sm:text-sm font-semibold truncate text-[#172554] dark:text-[#f1f1f3]">
                       {activityTitle ?? 'Assignments / Activities'}
                     </span>
-                    <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-100/80 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200/80 dark:border-amber-800/40 font-numeric tabular-nums">
+                    <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-amber-100/80 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200/80 dark:border-amber-800/40 font-numeric tabular-nums">
                       {estimatePercentage}% estimate
                     </span>
                   </div>
@@ -441,7 +441,7 @@ export const ContinuousAssessmentSection: React.FC<ContinuousAssessmentSectionPr
                       <span className="font-numeric tabular-nums font-black text-xs sm:text-sm text-[#172554] dark:text-[#f1f1f3]">
                         {actPoints.toFixed(2)}
                       </span>
-                      <span className="font-numeric tabular-nums text-[11px] font-bold text-[#d97757] dark:text-[#d97757]">
+                      <span className="font-numeric tabular-nums text-xs font-bold text-[#d97757] dark:text-[#d97757]">
                         / {actWeight}
                       </span>
                     </span>

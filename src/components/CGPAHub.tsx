@@ -352,7 +352,7 @@ export const CGPAHub: React.FC<CGPAHubProps> = ({ department }) => {
                     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-semibold bg-white dark:bg-[#161618] border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 font-numeric tabular-nums">
                       {semCredits} credits
                       {semester === uhvSem && (
-                        <span className="text-[10px] text-slate-400 font-normal hidden sm:inline">(UHV excluded)</span>
+                        <span className="text-xs text-slate-500 dark:text-slate-400 font-normal hidden sm:inline">(UHV excluded)</span>
                       )}
                     </span>
                     {semester === uhvSem && (
@@ -402,10 +402,10 @@ export const CGPAHub: React.FC<CGPAHubProps> = ({ department }) => {
                               ✕
                             </button>
                           </div>
-                          <p className="leading-relaxed text-[11px] font-semibold text-[#172554] dark:text-blue-100">
+                          <p className="leading-relaxed text-xs font-semibold text-[#172554] dark:text-blue-100">
                             UHV is included in GPA calculation, but excluded in CGPA calculation.
                           </p>
-                          <p className="leading-relaxed text-[11px] text-slate-600 dark:text-slate-300">
+                          <p className="leading-relaxed text-xs text-slate-600 dark:text-slate-300">
                             Semester {ROMAN_SEMESTERS[uhvSem] || uhvSem} is counted as{" "}
                             <strong className="font-semibold text-[#172554] dark:text-blue-200">
                               <span className="font-numeric tabular-nums">{uhvSemCgpaCredits}</span> CGPA credits

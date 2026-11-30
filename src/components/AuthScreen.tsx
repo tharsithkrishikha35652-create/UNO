@@ -4,6 +4,7 @@ import { Capacitor } from '@capacitor/core';
 import { FirebaseAuthentication } from '@capacitor-firebase/authentication';
 import {
   GoogleAuthProvider,
+  OAuthProvider,
   getRedirectResult,
   signInWithCredential,
   signInWithPopup,
@@ -26,10 +27,20 @@ interface AuthScreenProps {
 }
 
 type AuthMode = 'login' | 'signup' | 'reset';
+type OAuthProviderKey = 'google' | 'microsoft';
+
+const OAUTH_PROVIDER_LABELS: Record<OAuthProviderKey, string> = {
+  google: 'Google',
+  microsoft: 'Outlook',
+};
 
 export const GOOGLE_REDIRECT_PENDING_KEY = 'calcredit_google_redirect_pending';
 
-export function friendlyAuthError(error: unknown, provider: 'email' | 'google' = 'email', mode?: AuthMode): string {
+export function friendlyAuthError(
+  error: unknown,
+  provider: 'email' | OAuthProviderKey = 'email',
+  mode?: AuthMode
+): string {
   // Log full technical details in development for diagnostics
   if (import.meta.env.DEV && error) {
     console.error(`[Firebase Auth Error] [provider=${provider}, mode=${mode || 'unknown'}]:`, error);
@@ -58,9 +69,11 @@ export function friendlyAuthError(error: unknown, provider: 'email' | 'google' =
     message.includes('GetCredentialException');
 
   if (isConfigOrClientRestriction) {
-    return provider === 'google'
-      ? 'Google sign-in is temporarily unavailable. Please try again in a few moments or continue as a guest.'
-      : 'Authentication service is temporarily unavailable. Please try again in a few moments.';
+    if (provider !== 'email') {
+      const label = OAUTH_PROVIDER_LABELS[provider];
+      return `${label} sign-in is temporarily unavailable. Please try again in a few moments or continue as a guest.`;
+    }
+    return 'Authentication service is temporarily unavailable. Please try again in a few moments.';
   }
 
   switch (code) {
@@ -77,8 +90,10 @@ export function friendlyAuthError(error: unknown, provider: 'email' | 'google' =
       return 'Choose a stronger password with at least 8 characters.';
     case 'auth/account-exists-with-different-credential':
       return 'An account already exists with this email using a different sign-in method. Log in with that method first.';
-    case 'auth/popup-blocked':
-      return 'Your browser blocked the Google sign-in window. Allow pop-ups for this site and try again.';
+    case 'auth/popup-blocked': {
+      const label = provider === 'email' ? 'sign-in' : `${OAUTH_PROVIDER_LABELS[provider]} sign-in`;
+      return `Your browser blocked the ${label} window. Allow pop-ups for this site and try again.`;
+    }
     case 'auth/popup-closed-by-user':
     case 'auth/cancelled-popup-request':
       return 'Sign-in was cancelled. Please try again.';
@@ -89,8 +104,10 @@ export function friendlyAuthError(error: unknown, provider: 'email' | 'google' =
       }
       return 'Sign-in is not permitted from this address. Please access via the official app domain or localhost.';
     }
-    case 'auth/operation-not-supported-in-this-environment':
-      return 'Google sign-in is not supported in this browser window. Please open the app in a standard browser.';
+    case 'auth/operation-not-supported-in-this-environment': {
+      const label = provider === 'email' ? 'Sign-in' : `${OAUTH_PROVIDER_LABELS[provider]} sign-in`;
+      return `${label} is not supported in this browser window. Please open the app in a standard browser.`;
+    }
     case 'auth/too-many-requests':
       return 'Too many attempts. Wait a moment and try again.';
     case 'auth/network-request-failed':
@@ -163,6 +180,15 @@ export const GUEST_DEPARTMENT_OPTIONS = [
   },
 ] as const;
 
+const OutlookIcon: React.FC = () => (
+  <svg className="h-4 w-4 shrink-0" viewBox="0 0 21 21" aria-hidden="true">
+    <rect x="1" y="1" width="9" height="9" fill="#F25022" />
+    <rect x="11" y="1" width="9" height="9" fill="#7FBA00" />
+    <rect x="1" y="11" width="9" height="9" fill="#00A4EF" />
+    <rect x="11" y="11" width="9" height="9" fill="#FFB900" />
+  </svg>
+);
+
 export const AuthScreen: React.FC<AuthScreenProps> = ({
   configurationError,
   forceGoogleAccountSelection = false,
@@ -171,8 +197,8 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
   onToggleTheme,
 }) => {
   const reduceMotion = useReducedMotion();
-  const [googleBusy, setGoogleBusy] = useState(false);
-  const [googleSlow, setGoogleSlow] = useState(false);
+  const [busyProvider, setBusyProvider] = useState<OAuthProviderKey | null>(null);
+  const [authSlow, setAuthSlow] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [showGuestConfirmation, setShowGuestConfirmation] = useState(false);
@@ -232,28 +258,41 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
       });
   }, []);
 
-  const handleGoogleSignIn = async () => {
-    if (!auth || configurationError || googleBusy) return;
-    setGoogleBusy(true);
-    setGoogleSlow(false);
+  const handleOAuthSignIn = async (providerKey: OAuthProviderKey) => {
+    if (!auth || configurationError || busyProvider !== null) return;
+    setBusyProvider(providerKey);
+    setAuthSlow(false);
     setError('');
     setNotice('');
-    const slowTimer = window.setTimeout(() => setGoogleSlow(true), 5000);
+    const slowTimer = window.setTimeout(() => setAuthSlow(true), 5000);
+    const label = OAUTH_PROVIDER_LABELS[providerKey];
     try {
       if (Capacitor.isNativePlatform()) {
-        const result = await FirebaseAuthentication.signInWithGoogle();
+        const result =
+          providerKey === 'google'
+            ? await FirebaseAuthentication.signInWithGoogle()
+            : await FirebaseAuthentication.signInWithMicrosoft();
         const idToken = result.credential?.idToken;
         if (!idToken) {
-          throw new Error('No ID token received from native Google Sign-In.');
+          throw new Error(`No ID token received from native ${label} Sign-In.`);
         }
-        const credential = GoogleAuthProvider.credential(idToken, result.credential?.accessToken);
+        const credential =
+          providerKey === 'google'
+            ? GoogleAuthProvider.credential(idToken, result.credential?.accessToken)
+            : new OAuthProvider('microsoft.com').credential({
+                idToken,
+                accessToken: result.credential?.accessToken,
+              });
         await signInWithCredential(auth, credential);
-        logSecurityEvent('AUTH_LOGIN_SUCCESS', 'info', { provider: 'google', platform: 'native' });
+        logSecurityEvent('AUTH_LOGIN_SUCCESS', 'info', { provider: providerKey, platform: 'native' });
       } else {
-        const provider = new GoogleAuthProvider();
+        const provider =
+          providerKey === 'google'
+            ? new GoogleAuthProvider()
+            : new OAuthProvider('microsoft.com');
         provider.setCustomParameters({ prompt: 'select_account' });
         await signInWithPopup(auth, provider);
-        logSecurityEvent('AUTH_LOGIN_SUCCESS', 'info', { provider: 'google', platform: 'web_popup' });
+        logSecurityEvent('AUTH_LOGIN_SUCCESS', 'info', { provider: providerKey, platform: 'web_popup' });
       }
     } catch (authError) {
       const code = typeof authError === 'object' && authError !== null && 'code' in authError
@@ -270,22 +309,22 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
         message.toLowerCase().includes('12501');
 
       logSecurityEvent('AUTH_LOGIN_FAILURE', 'warn', {
-        provider: 'google',
+        provider: providerKey,
         code,
         platform: Capacitor.isNativePlatform() ? 'native' : 'web',
       });
 
       if (isCancellation) {
         setError(
-          'Google sign-in ended before it completed. Try again and keep the sign-in window open.'
+          `${label} sign-in ended before it completed. Try again and keep the sign-in window open.`
         );
       } else {
-        setError(friendlyAuthError(authError, 'google'));
+        setError(friendlyAuthError(authError, providerKey));
       }
     } finally {
       window.clearTimeout(slowTimer);
-      setGoogleBusy(false);
-      setGoogleSlow(false);
+      setBusyProvider(null);
+      setAuthSlow(false);
     }
   };
 
@@ -297,22 +336,22 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
         initial={reduceMotion ? false : 'initial'}
         animate="animate"
       >
-        <div className="bg-[#172554] text-white px-5 py-5 flex items-center justify-between gap-3 sm:px-6">
-          <div className="flex min-w-0 flex-col gap-1.5">
-            <CalCreditLogo markSize={36} wordHeight={22} theme="dark" />
+        <div className="bg-[#172554] text-white px-5 py-6 flex items-center justify-between gap-3 sm:px-6">
+          <div className="flex min-w-0 flex-col gap-2">
+            <CalCreditLogo markSize={52} wordHeight={30} theme="dark" />
             <h1 className="text-base font-black sm:text-lg">Academic Marks Calculator</h1>
           </div>
           <ThemeToggle
             theme={theme}
             onToggle={onToggleTheme}
-            className="h-10 w-10 shrink-0 border-white/30 bg-white/10 text-white hover:bg-white/20"
+            className="h-11 w-11 shrink-0 rounded-full border-white/30 bg-white/10 text-white hover:bg-white/20"
           />
         </div>
 
         <div className="p-6 sm:p-8">
           <h2 className="text-xl font-black text-[#172554]">Log in</h2>
           <p className="text-sm text-slate-600 mt-1">
-            Sign in with Google to securely access your saved courses and GPA.
+            Sign in to securely access your saved courses and GPA.
           </p>
 
           {(configurationError || error) && (
@@ -328,14 +367,14 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
           )}
 
           {!configurationError && (
-            <div className="mt-6">
+            <div className="mt-6 space-y-2.5">
               <button
                 type="button"
-                onClick={() => void handleGoogleSignIn()}
-                disabled={googleBusy || !auth}
-                className="w-full inline-flex items-center justify-center gap-3 rounded-xl border border-[#d97757] dark:border-[#e08564] bg-[#d97757] dark:bg-[#e08564] px-4 py-3 text-xs font-bold text-white shadow-xs hover:bg-[#b95f43] dark:hover:bg-[#cf6d4c] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#d97757] dark:focus-visible:outline-[#e08564] disabled:cursor-wait disabled:opacity-60 cursor-pointer transition-colors"
+                onClick={() => void handleOAuthSignIn('google')}
+                disabled={busyProvider !== null || !auth}
+                className="min-h-11 w-full inline-flex items-center justify-center gap-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#1e1e20] px-4 py-3 text-sm font-bold text-slate-900 dark:text-slate-100 shadow-xs hover:bg-slate-50 dark:hover:bg-[#252528] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#d97757] dark:focus-visible:outline-[#e08564] disabled:cursor-wait disabled:opacity-60 cursor-pointer transition-colors"
               >
-                {googleBusy ? (
+                {busyProvider === 'google' ? (
                   <LoaderCircle className="w-4 h-4 animate-spin" aria-hidden="true" />
                 ) : (
                   <img
@@ -345,11 +384,26 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                     aria-hidden="true"
                   />
                 )}
-                {googleBusy ? 'Redirecting to Google…' : 'Continue with Google'}
+                {busyProvider === 'google' ? 'Redirecting to Google…' : 'Continue with Google'}
               </button>
-              {googleSlow && (
-                <p className="mt-2 text-center text-xs text-slate-500" role="status">
-                  Google is taking longer than usual. Keep this page open while sign-in continues.
+
+              <button
+                type="button"
+                onClick={() => void handleOAuthSignIn('microsoft')}
+                disabled={busyProvider !== null || !auth}
+                className="min-h-11 w-full inline-flex items-center justify-center gap-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#1e1e20] px-4 py-3 text-sm font-bold text-slate-900 dark:text-slate-100 shadow-xs hover:bg-slate-50 dark:hover:bg-[#252528] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#d97757] dark:focus-visible:outline-[#e08564] disabled:cursor-wait disabled:opacity-60 cursor-pointer transition-colors"
+              >
+                {busyProvider === 'microsoft' ? (
+                  <LoaderCircle className="w-4 h-4 animate-spin" aria-hidden="true" />
+                ) : (
+                  <OutlookIcon />
+                )}
+                {busyProvider === 'microsoft' ? 'Redirecting to Outlook…' : 'Continue with Outlook'}
+              </button>
+
+              {authSlow && busyProvider && (
+                <p className="pt-1 text-center text-xs text-slate-500" role="status">
+                  {OAUTH_PROVIDER_LABELS[busyProvider]} is taking longer than usual. Keep this page open while sign-in continues.
                 </p>
               )}
             </div>
@@ -359,7 +413,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
             <button
               type="button"
               onClick={() => setShowGuestConfirmation(true)}
-              className="w-full rounded-xl border border-[#172554] bg-white px-4 py-3 text-xs font-bold text-[#172554] hover:bg-slate-50 cursor-pointer transition-colors"
+              className="min-h-11 w-full rounded-xl border border-[#172554] dark:border-slate-600 bg-white dark:bg-[#1e1e20] px-4 py-3 text-sm font-bold text-[#172554] dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-[#252528] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#d97757] dark:focus-visible:outline-[#e08564] cursor-pointer transition-colors"
             >
               Continue as guest
             </button>
@@ -394,7 +448,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
               Continue as a guest?
             </h2>
             <p id="guest-confirmation-description" className="mt-3 text-sm leading-relaxed text-slate-600">
-              Guest mode stores the marks you enter temporarily. <strong className="font-bold text-slate-900">They’ll be cleared when you close the app.</strong> For saved progress, <strong className="font-bold text-slate-900">sign in with Google</strong>.
+              Guest mode stores the marks you enter temporarily. <strong className="font-bold text-slate-900">They’ll be cleared when you close the app.</strong> For saved progress, <strong className="font-bold text-slate-900">sign in with Google or Outlook</strong>.
             </p>
             <div className="mt-6 flex justify-end gap-3">
               <button
@@ -445,7 +499,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
           >
             <div className="flex shrink-0 items-start justify-between gap-3 border-b border-slate-100 pb-3 sm:pb-4">
               <div>
-                <p className="text-[11px] font-bold uppercase tracking-wider text-blue-700">Guest Access</p>
+                <p className="text-xs font-bold text-[#b95f43] dark:text-[#e08564]">Guest access</p>
                 <h2 id="guest-dept-title" className="text-lg font-black text-[#172554]">
                   Select your Department
                 </h2>
@@ -453,7 +507,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
               <button
                 type="button"
                 onClick={() => setShowGuestDeptModal(false)}
-                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition-colors cursor-pointer"
+                className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition-colors cursor-pointer"
                 aria-label="Close"
               >
                 <X className="h-5 w-5" />

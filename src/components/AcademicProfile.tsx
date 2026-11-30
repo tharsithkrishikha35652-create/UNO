@@ -588,9 +588,9 @@ const ProfileDrawerBody: React.FC<ProfileDrawerProps> = ({
               type="button"
               onClick={onClose}
               aria-label="Close profile"
-              className="flex h-8.5 w-8.5 sm:h-9 sm:w-9 shrink-0 items-center justify-center rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#1e1e20] text-[#172554] dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#252528] focus-visible:outline-2 focus-visible:outline-[#172554] cursor-pointer transition-colors"
+              className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#1e1e20] text-[#172554] dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#252528] focus-visible:outline-2 focus-visible:outline-[#d97757] dark:focus-visible:outline-[#e08564] cursor-pointer transition-colors"
             >
-              <X className="h-4.5 w-4.5 sm:h-5 sm:w-5" aria-hidden="true" />
+              <X className="h-5 w-5" aria-hidden="true" />
             </button>
           </div>
         </header>
@@ -616,33 +616,33 @@ const ProfileDrawerBody: React.FC<ProfileDrawerProps> = ({
           ) : (
             <>
               {/* 1. Your Profile banner */}
-              <div className="rounded-xl bg-[#172554] px-4 py-3 text-white flex items-center shadow-sm">
+              <div className="rounded-xl bg-[#172554] dark:bg-[#1e293b] px-4 py-3 text-white flex items-center shadow-sm">
                 <span className="text-xs font-black">Your Profile</span>
               </div>
 
               {/* 2-6. Profile Details Card: Student Name -> Roll Number -> Email -> Department -> Current Semester */}
-              <div className="rounded-xl border border-slate-300 bg-white p-4 shadow-sm divide-y divide-slate-200">
+              <div className="rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#1e1e20] p-4 shadow-sm divide-y divide-slate-200 dark:divide-slate-700">
                 <div className="pb-3">
-                  <dt className="text-[10px] font-bold text-slate-500">Student Name</dt>
-                  <dd className="mt-1 text-sm font-bold text-[#172554] break-words">
+                  <dt className="text-xs font-bold text-slate-500 dark:text-slate-400">Student Name</dt>
+                  <dd className="mt-1 text-sm font-bold text-[#172554] dark:text-slate-100 break-words">
                     {profile?.studentName || (guestMode ? 'Guest Student' : 'Student')}
                   </dd>
                 </div>
                 <div className="py-3">
-                  <dt className="text-[10px] font-bold text-slate-500">Roll Number</dt>
-                  <dd className="mt-1 text-sm font-bold text-[#172554] break-words">
+                  <dt className="text-xs font-bold text-slate-500 dark:text-slate-400">Roll Number</dt>
+                  <dd className="mt-1 text-sm font-bold text-[#172554] dark:text-slate-100 break-words">
                     {profile?.rollNumber || 'Not provided'}
                   </dd>
                 </div>
                 <div className="py-3">
-                  <dt className="text-[10px] font-bold text-slate-500">Email</dt>
-                  <dd className="mt-1 text-sm font-semibold text-slate-800 break-words">
+                  <dt className="text-xs font-bold text-slate-500 dark:text-slate-400">Email</dt>
+                  <dd className="mt-1 text-sm font-semibold text-slate-800 dark:text-slate-200 break-words">
                     {guestMode ? 'Temporary guest session' : email || 'Email unavailable'}
                   </dd>
                 </div>
                 <div id="tour-profile-department" className="py-3">
-                  <dt className="text-[10px] font-bold text-slate-500">Department</dt>
-                  <dd className="mt-1 text-sm font-bold text-[#172554]">
+                  <dt className="text-xs font-bold text-slate-500 dark:text-slate-400">Department</dt>
+                  <dd className="mt-1 text-sm font-bold text-[#172554] dark:text-slate-100">
                     {profile?.department === 'ECE'
                       ? 'Electronics & Communication Engg.'
                       : profile?.department === 'CIVIL' || profile?.department === 'CE'
@@ -673,8 +673,8 @@ const ProfileDrawerBody: React.FC<ProfileDrawerProps> = ({
                   </dd>
                 </div>
                 <div className="pt-3">
-                  <dt className="text-[10px] font-bold text-slate-500">Current Semester</dt>
-                  <dd className="mt-1 text-sm font-bold text-[#172554]">
+                  <dt className="text-xs font-bold text-slate-500 dark:text-slate-400">Current Semester</dt>
+                  <dd className="mt-1 text-sm font-bold text-[#172554] dark:text-slate-100">
                     {initialSemester ? `Semester ${initialSemester}` : 'Not selected'}
                   </dd>
                 </div>
@@ -687,7 +687,7 @@ const ProfileDrawerBody: React.FC<ProfileDrawerProps> = ({
                 id="tour-edit-profile"
                 data-tour="edit-profile"
                 onClick={() => setEditing(true)}
-                className="min-h-11 w-full rounded-xl bg-[#172554] px-4 py-2.5 text-xs font-bold text-white hover:bg-[#1e3a8a] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#172554]"
+                className="min-h-11 w-full rounded-xl bg-[#d97757] dark:bg-[#e08564] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#b95f43] dark:hover:bg-[#cf6d4c] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#d97757] dark:focus-visible:outline-[#e08564] transition-colors cursor-pointer"
               >
                 Edit Profile
               </button>
@@ -696,14 +696,14 @@ const ProfileDrawerBody: React.FC<ProfileDrawerProps> = ({
               <button
                 type="button"
                 onClick={onOpenGrades}
-                className="flex min-h-12 w-full items-center justify-between rounded-xl border border-slate-300 bg-white p-3.5 text-left transition-colors hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-[#172554]"
+                className="flex min-h-12 w-full items-center justify-between rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#1e1e20] p-3.5 text-left transition-colors hover:bg-slate-50 dark:hover:bg-[#252528] focus-visible:outline-2 focus-visible:outline-[#d97757] dark:focus-visible:outline-[#e08564] cursor-pointer"
               >
                 <div className="flex items-center gap-3">
-                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-[#172554]">
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#d97757]/10 dark:bg-[#e08564]/15 text-[#b95f43] dark:text-[#e08564]">
                     <TableProperties className="h-4 w-4" aria-hidden="true" />
                   </div>
                   <div>
-                    <span className="block text-sm font-bold text-[#172554]">Grading</span>
+                    <span className="block text-sm font-bold text-[#172554] dark:text-slate-100">Grading</span>
                   </div>
                 </div>
               </button>
@@ -714,14 +714,14 @@ const ProfileDrawerBody: React.FC<ProfileDrawerProps> = ({
                 id="tour-profile-feedback"
                 data-tour="profile-feedback"
                 onClick={onOpenFeedback}
-                className="flex min-h-12 w-full items-center justify-between rounded-xl border border-slate-300 bg-white p-3.5 text-left hover:bg-slate-50 transition-colors focus-visible:outline-2 focus-visible:outline-[#172554]"
+                className="flex min-h-12 w-full items-center justify-between rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#1e1e20] p-3.5 text-left hover:bg-slate-50 dark:hover:bg-[#252528] transition-colors focus-visible:outline-2 focus-visible:outline-[#d97757] dark:focus-visible:outline-[#e08564] cursor-pointer"
               >
                 <div className="flex items-center gap-3">
-                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-[#172554]">
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#d97757]/10 dark:bg-[#e08564]/15 text-[#b95f43] dark:text-[#e08564]">
                     <MessageSquare className="h-4 w-4" aria-hidden="true" />
                   </div>
                   <div>
-                    <span className="block text-sm font-bold text-[#172554]">Feedback</span>
+                    <span className="block text-sm font-bold text-[#172554] dark:text-slate-100">Feedback</span>
                   </div>
                 </div>
               </button>
@@ -730,14 +730,14 @@ const ProfileDrawerBody: React.FC<ProfileDrawerProps> = ({
               <button
                 type="button"
                 onClick={onOpenCredits}
-                className="flex min-h-12 w-full items-center justify-between rounded-xl border border-slate-300 bg-white p-3.5 text-left hover:bg-slate-50 transition-colors focus-visible:outline-2 focus-visible:outline-[#172554]"
+                className="flex min-h-12 w-full items-center justify-between rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#1e1e20] p-3.5 text-left hover:bg-slate-50 dark:hover:bg-[#252528] transition-colors focus-visible:outline-2 focus-visible:outline-[#d97757] dark:focus-visible:outline-[#e08564] cursor-pointer"
               >
                 <div className="flex items-center gap-3">
-                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-[#172554]">
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#d97757]/10 dark:bg-[#e08564]/15 text-[#b95f43] dark:text-[#e08564]">
                     <UsersRound className="h-4 w-4" aria-hidden="true" />
                   </div>
                   <div>
-                    <span className="block text-sm font-bold text-[#172554]">Credits</span>
+                    <span className="block text-sm font-bold text-[#172554] dark:text-slate-100">Credits</span>
                   </div>
                 </div>
               </button>
@@ -750,21 +750,25 @@ const ProfileDrawerBody: React.FC<ProfileDrawerProps> = ({
                     onClose();
                     onReplayTour();
                   }}
-                  className="flex min-h-12 w-full items-center justify-between rounded-xl border border-slate-300 bg-white p-3.5 text-left hover:bg-slate-50 transition-colors focus-visible:outline-2 focus-visible:outline-[#172554] cursor-pointer"
+                  className="flex min-h-12 w-full items-center justify-between rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#1e1e20] p-3.5 text-left hover:bg-slate-50 dark:hover:bg-[#252528] transition-colors focus-visible:outline-2 focus-visible:outline-[#d97757] dark:focus-visible:outline-[#e08564] cursor-pointer"
                 >
                   <div className="flex items-center gap-3">
-                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-[#172554]">
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#d97757]/10 dark:bg-[#e08564]/15 text-[#b95f43] dark:text-[#e08564]">
                       <Sparkles className="h-4 w-4" aria-hidden="true" />
                     </div>
                     <div>
-                      <span className="block text-sm font-bold text-[#172554]">Replay tour</span>
+                      <span className="block text-sm font-bold text-[#172554] dark:text-slate-100">Replay tour</span>
                     </div>
                   </div>
                 </button>
               )}
 
               {/* Refer a friend */}
-              <section className="overflow-hidden rounded-xl border border-slate-300 bg-white">
+              <section
+                id="tour-profile-refer"
+                data-tour="profile-refer"
+                className="overflow-hidden rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#1e1e20]"
+              >
                 <button
                   type="button"
                   aria-expanded={referralOpen}
@@ -773,30 +777,30 @@ const ProfileDrawerBody: React.FC<ProfileDrawerProps> = ({
                     setReferralOpen((open) => !open);
                     setReferralNotice('');
                   }}
-                  className="flex min-h-12 w-full items-center justify-between bg-white p-3.5 text-left hover:bg-slate-50 transition-colors focus-visible:outline-2 focus-visible:outline-[#172554] cursor-pointer"
+                  className="flex min-h-12 w-full items-center justify-between bg-white dark:bg-[#1e1e20] p-3.5 text-left hover:bg-slate-50 dark:hover:bg-[#252528] transition-colors focus-visible:outline-2 focus-visible:outline-[#d97757] dark:focus-visible:outline-[#e08564] cursor-pointer"
                 >
                   <div className="flex items-center gap-3">
-                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-[#172554]">
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#d97757]/10 dark:bg-[#e08564]/15 text-[#b95f43] dark:text-[#e08564]">
                       <Share2 className="h-4 w-4" aria-hidden="true" />
                     </div>
                     <div>
-                      <span className="block text-sm font-bold text-[#172554]">Refer a friend</span>
+                      <span className="block text-sm font-bold text-[#172554] dark:text-slate-100">Refer a friend</span>
                     </div>
                   </div>
                   <ChevronDown
-                    className={`h-4 w-4 text-slate-500 transition-transform ${referralOpen ? 'rotate-180' : ''}`}
+                    className={`h-4 w-4 text-slate-500 dark:text-slate-400 transition-transform ${referralOpen ? 'rotate-180' : ''}`}
                     aria-hidden="true"
                   />
                 </button>
                 {referralOpen && (
-                  <div id="profile-referral-options" className="space-y-2 border-t border-slate-200 bg-white p-3">
+                  <div id="profile-referral-options" className="space-y-2 border-t border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1e1e20] p-3">
                     <button
                       type="button"
                       onClick={async () => {
                         const copied = await copyText(referralMessage);
                         setReferralNotice(copied ? 'Invite message and download links copied.' : 'Could not copy the invite. Please try again.');
                       }}
-                      className="flex min-h-11 w-full items-center gap-2.5 rounded-lg border border-slate-300 bg-white px-3 text-left text-xs font-bold text-[#172554] transition-colors hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-[#172554] cursor-pointer"
+                      className="flex min-h-11 w-full items-center gap-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#252528] px-3 text-left text-xs font-bold text-[#172554] dark:text-slate-100 transition-colors hover:bg-slate-50 dark:hover:bg-[#2e2e32] focus-visible:outline-2 focus-visible:outline-[#d97757] dark:focus-visible:outline-[#e08564] cursor-pointer"
                     >
                       <span className="flex h-5 w-5 shrink-0 items-center justify-center" aria-hidden="true">
                         <Copy className="h-4 w-4" />
@@ -807,7 +811,7 @@ const ProfileDrawerBody: React.FC<ProfileDrawerProps> = ({
                       href={`https://wa.me/?text=${encodeURIComponent(referralMessage)}`}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="flex min-h-11 w-full items-center gap-2.5 rounded-lg border border-slate-300 bg-white px-3 text-left text-xs font-bold text-[#172554] transition-colors hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-[#172554] cursor-pointer"
+                      className="flex min-h-11 w-full items-center gap-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#252528] px-3 text-left text-xs font-bold text-[#172554] dark:text-slate-100 transition-colors hover:bg-slate-50 dark:hover:bg-[#2e2e32] focus-visible:outline-2 focus-visible:outline-[#d97757] dark:focus-visible:outline-[#e08564] cursor-pointer"
                     >
                       <span className="flex h-5 w-5 shrink-0 items-center justify-center" aria-hidden="true">
                         <WhatsAppLogo className="h-[18px] w-[18px]" />
@@ -824,7 +828,7 @@ const ProfileDrawerBody: React.FC<ProfileDrawerProps> = ({
                           ? 'Invite message copied. Paste it into Instagram.'
                           : 'Could not copy the invite. Please copy it before posting on Instagram.');
                       }}
-                      className="flex min-h-11 w-full items-center gap-2.5 rounded-lg border border-slate-300 bg-white px-3 text-left text-xs font-bold text-[#172554] transition-colors hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-[#172554] cursor-pointer"
+                      className="flex min-h-11 w-full items-center gap-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#252528] px-3 text-left text-xs font-bold text-[#172554] dark:text-slate-100 transition-colors hover:bg-slate-50 dark:hover:bg-[#2e2e32] focus-visible:outline-2 focus-visible:outline-[#d97757] dark:focus-visible:outline-[#e08564] cursor-pointer"
                     >
                       <span className="flex h-5 w-5 shrink-0 items-center justify-center" aria-hidden="true">
                         <InstagramLogo className="h-[18px] w-[18px]" />
@@ -832,7 +836,7 @@ const ProfileDrawerBody: React.FC<ProfileDrawerProps> = ({
                       Share on Instagram
                     </a>
                     {referralNotice && (
-                      <p className="px-1 text-xs font-semibold text-slate-600" role="status" aria-live="polite">
+                      <p className="px-1 text-xs font-semibold text-slate-600 dark:text-slate-300" role="status" aria-live="polite">
                         {referralNotice}
                       </p>
                     )}

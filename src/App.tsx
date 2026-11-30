@@ -448,7 +448,7 @@ function mergeDuplicateProjectSubjects(subjects: SubjectData[]): SubjectData[] {
     "vivaExternal",
     "vivaInternal",
   ];
-  const projectWithMostMarks = [...projects].sort((first, second) => {
+  const projectWithMostMarks = projects.toSorted((first, second) => {
     const countMarks = (subject: SubjectData) =>
       projectMarkKeys.filter((key) => {
         const mark = subject.projectWorkMarks?.[key];
@@ -2928,7 +2928,7 @@ function AuthenticatedApp({
                   {profile?.studentName.trim() ||
                     (guestMode ? "Guest Student" : "Student")}
                 </p>
-                <p className="mt-0.5 text-[9px] font-black uppercase tracking-[0.14em] text-slate-500">
+                <p className="mt-0.5 text-xs font-semibold text-slate-500 dark:text-slate-400">
                   {currentDepartment}
                 </p>
               </div>
@@ -3019,7 +3019,7 @@ function AuthenticatedApp({
               </button>
             </nav>
 
-            <label className="ml-auto flex shrink-0 items-center gap-1.5 text-[11px] font-bold text-[#172554] sm:gap-2">
+            <label className="ml-auto flex shrink-0 items-center gap-1.5 text-xs font-bold text-[#172554] dark:text-slate-200 sm:gap-2">
               <span className="hidden md:inline">Semester</span>
               <div ref={semesterMenuRef} className="relative">
                 <button
@@ -3161,21 +3161,12 @@ function AuthenticatedApp({
                   <button
                     type="button"
                     onClick={handleReset}
-                    className="inline-flex min-h-8 sm:min-h-9 shrink-0 items-center justify-center gap-1 sm:gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#202024] px-2 sm:px-2.5 text-[10px] sm:text-xs font-bold text-[#172554] dark:text-slate-200 transition-colors hover:bg-slate-50 dark:hover:bg-[#2a2a30] active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#172554]"
+                    className="inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#202024] px-3 text-xs font-bold text-[#172554] dark:text-slate-200 transition-colors hover:bg-slate-50 dark:hover:bg-[#2a2a30] active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#d97757]"
                     title="Clear all fields to enter fresh marks"
                   >
                     <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>Clear form</span>
                   </button>
-                  {hasEnteredSubjectMarks(currentSubject) && (
-                    <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 px-2 py-0.5 text-[10px] sm:text-xs font-bold text-amber-800 dark:text-amber-300">
-                      <AlertCircle
-                        className="h-3 w-3 sm:h-3.5 sm:w-3.5"
-                        aria-hidden="true"
-                      />
-                      Enter all marks
-                    </span>
-                  )}
                 </div>
               </div>
             </div>
@@ -3503,13 +3494,13 @@ function AuthenticatedApp({
                                       ✕
                                     </button>
                                   </div>
-                                  <p className="leading-relaxed text-[11px]">
+                                  <p className="leading-relaxed text-xs">
                                     When enabled, missing lab practicals,
                                     assignments, or activities are projected at
                                     this percentage (default 80%) so you can
                                     preview your overall grade early.
                                   </p>
-                                  <ul className="list-disc pl-4 space-y-1 text-[11px] text-slate-600">
+                                  <ul className="list-disc pl-4 space-y-1 text-xs text-slate-600 dark:text-slate-300">
                                     <li>
                                       <strong>Entered marks are kept:</strong>{" "}
                                       Any marks you manually type are always
@@ -3566,7 +3557,7 @@ function AuthenticatedApp({
                             </label>
                           )}
                           {currentSubjectUsesEstimates && (
-                            <span className="text-[11px] font-semibold text-amber-800">
+                            <span className="text-xs font-semibold text-amber-800 dark:text-amber-300">
                               Lab/activity marks calculated at{" "}
                               <strong className="font-numeric tabular-nums">{estimatePercentage}%</strong>
                             </span>
@@ -4262,7 +4253,7 @@ function AuthenticatedApp({
                     <tr className="bg-[#172554] text-white border-b-2 border-[#172554] text-xs font-extrabold">
                       <th className="w-[20%] py-2 px-2">Grade</th>
                       <th className="w-[50%] py-2 px-2">Description</th>
-                      <th className="w-[30%] py-2 px-1 text-center text-[10px] leading-tight sm:px-2 sm:text-xs">
+                      <th className="w-[30%] py-2 px-1 text-center text-xs leading-tight sm:px-2">
                         Grade Points
                       </th>
                     </tr>
