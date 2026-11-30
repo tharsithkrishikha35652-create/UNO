@@ -31,9 +31,6 @@ describe('Security Hardening Test Suite', () => {
       if (password.length < 8) {
         return { valid: false, error: 'Password must be at least 8 characters long.' };
       }
-      if (!/[A-Za-z]/.test(password) || !/[0-9]/.test(password)) {
-        return { valid: false, error: 'Password must include at least one letter and one number.' };
-      }
       return { valid: true };
     };
 
@@ -43,14 +40,9 @@ describe('Security Hardening Test Suite', () => {
       expect(validatePassword('Short1').error).toBe('Password must be at least 8 characters long.');
     });
 
-    it('rejects passwords lacking letters or digits', () => {
-      expect(validatePassword('1234567890').valid).toBe(false);
-      expect(validatePassword('1234567890').error).toBe('Password must include at least one letter and one number.');
-      expect(validatePassword('abcdefghijkl').valid).toBe(false);
-      expect(validatePassword('abcdefghijkl').error).toBe('Password must include at least one letter and one number.');
-    });
-
-    it('accepts compliant passwords meeting complexity requirements', () => {
+    it('accepts any password with at least 8 characters', () => {
+      expect(validatePassword('1234567890').valid).toBe(true);
+      expect(validatePassword('abcdefghijkl').valid).toBe(true);
       expect(validatePassword('ScholarPass2026').valid).toBe(true);
       expect(validatePassword('calcredit99').valid).toBe(true);
       expect(validatePassword('A1b2C3d4!').valid).toBe(true);
@@ -100,7 +92,7 @@ describe('Security Hardening Test Suite', () => {
 
       // 3. Google Sign-In backend/developer errors
       const googleDevError = friendlyAuthError({ code: '10', message: 'developer_error' }, 'google');
-      expect(googleDevError).toBe('Google sign-in is temporarily unavailable. Please try logging in with your email.');
+      expect(googleDevError).toBe('Google sign-in is temporarily unavailable. Please try again in a few moments or continue as a guest.');
       expect(googleDevError).not.toContain('SHA-1');
       expect(googleDevError).not.toContain('google-services.json');
 

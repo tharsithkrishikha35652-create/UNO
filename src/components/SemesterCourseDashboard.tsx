@@ -1,5 +1,5 @@
 import React from 'react';
-import { AlertCircle, BookOpen, CheckCircle2, Circle, GraduationCap, Pencil, PencilLine } from 'lucide-react';
+import { BookOpen, CheckCircle2, GraduationCap, Pencil, PencilLine } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import type { SubjectData } from '../types';
 import type { PresetCourse } from './SubjectSelectionDialog';
@@ -29,12 +29,6 @@ interface SemesterCourseDashboardProps {
   onSelectCourse: (course: PresetCourse) => void;
   onSelectElective: (slot: string) => void;
   onCalculateGpa: () => void;
-  estimatedGpa?: {
-    gpa: number | null;
-    completedCount: number;
-    totalCount: number;
-    isProvisional: boolean;
-  };
 }
 
 function ProgressMark({ progress, isSelected }: { progress: CourseProgress; isSelected?: boolean }) {
@@ -54,20 +48,16 @@ function ProgressMark({ progress, isSelected }: { progress: CourseProgress; isSe
             className={`h-4 w-4 shrink-0 ${isSelected ? 'text-emerald-300' : 'text-emerald-600'}`}
             aria-label="Marks completed"
           />
-        ) : progress === 'Missing information' ? (
-          <AlertCircle
-            className={`h-3.5 w-3.5 shrink-0 ${isSelected ? 'text-amber-200' : 'text-amber-600'}`}
-            aria-label="Missing information"
-          />
-        ) : progress === 'Marks entered' || progress === 'In progress' ? (
-          <PencilLine
-            className={`h-3.5 w-3.5 shrink-0 ${isSelected ? 'text-amber-200' : 'text-blue-800'}`}
-            aria-label="In progress"
-          />
         ) : (
-          <Circle
-            className={`h-3 w-3 shrink-0 ${isSelected ? 'text-white/60' : 'text-slate-400'}`}
-            aria-label="Not started"
+          <PencilLine
+            className={`h-3.5 w-3.5 shrink-0 ${
+              isSelected
+                ? 'text-amber-200'
+                : progress === 'Marks entered' || progress === 'In progress'
+                  ? 'text-blue-800'
+                  : 'text-slate-500'
+            }`}
+            aria-label={progress}
           />
         )}
       </motion.span>
@@ -84,7 +74,6 @@ export const SemesterCourseDashboard: React.FC<SemesterCourseDashboardProps> = (
   onSelectCourse,
   onSelectElective,
   onCalculateGpa,
-  estimatedGpa,
 }) => {
   const reduceMotion = useReducedMotion();
   const courseItemMotion = reduceMotion ? {} : motionVariants.listItem;
@@ -124,24 +113,6 @@ export const SemesterCourseDashboard: React.FC<SemesterCourseDashboardProps> = (
         <dd className="mt-0.5 text-base font-black tabular-nums text-slate-600">{notStartedCount}</dd>
       </div>
     </dl>
-
-    {estimatedGpa && estimatedGpa.gpa !== null && (
-      <div className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-blue-200 bg-blue-50/70 dark:border-blue-900/40 dark:bg-blue-950/20 px-3.5 py-2.5 text-xs text-[#172554] dark:text-[#f1f1f3]">
-        <div className="min-w-0">
-          <span className="font-bold">
-            {estimatedGpa.isProvisional ? 'Provisional Estimated GPA' : 'Semester GPA'}
-          </span>
-          <span className="block text-[11px] text-slate-500 dark:text-slate-400">
-            {estimatedGpa.isProvisional
-              ? `Based on ${estimatedGpa.completedCount} of ${estimatedGpa.totalCount} completed courses`
-              : 'All courses calculated'}
-          </span>
-        </div>
-        <span className="text-lg font-black tabular-nums font-numeric text-[#172554] dark:text-[#f1f1f3]">
-          {estimatedGpa.gpa.toFixed(2)}
-        </span>
-      </div>
-    )}
 
     {/* Staggered alternating zig-zag list on mobile, clean two-column grid on desktop */}
     <div className="w-full">

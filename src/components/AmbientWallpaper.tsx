@@ -32,7 +32,7 @@ export const AmbientWallpaper: React.FC = React.memo(() => {
       video.setAttribute("playsinline", "");
       video.setAttribute("webkit-playsinline", "");
       video.setAttribute("controlslist", "nodownload noplaybackrate noremoteplayback");
-      video.preload = "auto";
+      video.preload = "metadata";
       video.poster = poster;
       if (src && video.getAttribute("src") !== src) {
         video.setAttribute("src", src);
@@ -90,6 +90,9 @@ export const AmbientWallpaper: React.FC = React.memo(() => {
       outgoingVideo.classList.remove("is-visible");
 
       // 2. Ensure target video is playing smoothly
+      if (targetVideo.preload !== "auto") {
+        targetVideo.preload = "auto";
+      }
       if (targetVideo.paused) {
         const playback = targetVideo.play();
         if (playback) {

@@ -388,7 +388,7 @@ export const EndSemesterSection: React.FC<EndSemesterSectionProps> = ({
                 aria-expanded={isSplitSimulatorOpen}
                 id="tour-target-grade-simulator"
                 data-tour="target-grade-simulator"
-                className="flex w-full cursor-pointer list-none items-center gap-2 py-1 focus-visible:outline-2 focus-visible:outline-[#172554] text-left"
+                className="flex w-full cursor-pointer list-none items-center gap-2 py-1 !bg-transparent bg-transparent border-0 shadow-none focus-visible:outline-2 focus-visible:outline-[#172554] text-left"
               >
                 <div className="text-[#d97757] shrink-0">
                   <Target className="w-5 h-5" />
@@ -592,7 +592,7 @@ export const EndSemesterSection: React.FC<EndSemesterSectionProps> = ({
                 aria-expanded={isTheorySimulatorOpen}
                 id="tour-target-grade-simulator"
                 data-tour="target-grade-simulator"
-                className="flex w-full cursor-pointer list-none items-center gap-2 py-1 focus-visible:outline-2 focus-visible:outline-[#172554] text-left"
+                className="flex w-full cursor-pointer list-none items-center gap-2 py-1 !bg-transparent bg-transparent border-0 shadow-none focus-visible:outline-2 focus-visible:outline-[#172554] text-left"
               >
                 <div className="text-[#d97757] shrink-0">
                   <Target className="w-5 h-5" />

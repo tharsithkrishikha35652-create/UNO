@@ -1,24 +1,20 @@
-import React, { useState, useEffect, type FormEvent } from 'react';
+import React, { useState, useEffect } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { Capacitor } from '@capacitor/core';
 import { FirebaseAuthentication } from '@capacitor-firebase/authentication';
 import {
-  createUserWithEmailAndPassword,
   GoogleAuthProvider,
   getRedirectResult,
-  sendEmailVerification,
-  sendPasswordResetEmail,
   signInWithCredential,
-  signInWithEmailAndPassword,
   signInWithPopup,
 } from 'firebase/auth';
-import { AlertCircle, BookOpen, Check, Eye, EyeOff, LoaderCircle, Search, X } from 'lucide-react';
+import { AlertCircle, Check, LoaderCircle, Search, X } from 'lucide-react';
 import { auth } from '../firebase';
-import { logSecurityEvent, maskEmail } from '../securityLogger';
-import { validateEmail } from '../emailValidation';
+import { logSecurityEvent } from '../securityLogger';
 import { ThemeToggle, type AppTheme } from './ThemeToggle';
 import { motionVariants } from '../motion';
 import CalCreditLogo from './CalCreditLogo';
+import googleIconPng from '../assets/google-icon.png';
 import { Department } from '../types';
 
 interface AuthScreenProps {
@@ -63,7 +59,7 @@ export function friendlyAuthError(error: unknown, provider: 'email' | 'google' =
 
   if (isConfigOrClientRestriction) {
     return provider === 'google'
-      ? 'Google sign-in is temporarily unavailable. Please try logging in with your email.'
+      ? 'Google sign-in is temporarily unavailable. Please try again in a few moments or continue as a guest.'
       : 'Authentication service is temporarily unavailable. Please try again in a few moments.';
   }
 
@@ -78,7 +74,7 @@ export function friendlyAuthError(error: unknown, provider: 'email' | 'google' =
     case 'auth/email-already-in-use':
       return 'An account already exists for this email. Try logging in.';
     case 'auth/weak-password':
-      return 'Choose a stronger password with at least 8 characters, including letters and numbers.';
+      return 'Choose a stronger password with at least 8 characters.';
     case 'auth/account-exists-with-different-credential':
       return 'An account already exists with this email using a different sign-in method. Log in with that method first.';
     case 'auth/popup-blocked':
@@ -167,13 +163,14 @@ export const GUEST_DEPARTMENT_OPTIONS = [
   },
 ] as const;
 
-export const AuthScreen: React.FC<AuthScreenProps> = ({ configurationError, forceGoogleAccountSelection = false, onContinueAsGuest, theme, onToggleTheme }) => {
+export const AuthScreen: React.FC<AuthScreenProps> = ({
+  configurationError,
+  forceGoogleAccountSelection = false,
+  onContinueAsGuest,
+  theme,
+  onToggleTheme,
+}) => {
   const reduceMotion = useReducedMotion();
-  const [mode, setMode] = useState<AuthMode>('login');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
-  const [busy, setBusy] = useState(false);
   const [googleBusy, setGoogleBusy] = useState(false);
   const [googleSlow, setGoogleSlow] = useState(false);
   const [error, setError] = useState('');
@@ -235,84 +232,8 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ configurationError, forc
       });
   }, []);
 
-  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (!auth || configurationError) return;
-    setBusy(true);
-    setError('');
-    setNotice('');
-    try {
-      const emailValidation = validateEmail(email);
-      if (!emailValidation.isValid) {
-        logSecurityEvent('INPUT_VALIDATION_FAILURE', 'warn', {
-          context: 'untrusted_or_invalid_email',
-          email: maskEmail(email),
-        });
-        setError(emailValidation.error || 'Please enter a valid email address.');
-        setBusy(false);
-        return;
-      }
-      const cleanEmail = emailValidation.normalizedEmail!;
-
-      if (mode === 'signup') {
-        if (password.length < 8) {
-          logSecurityEvent('INPUT_VALIDATION_FAILURE', 'warn', { context: 'signup_password_too_short' });
-          setError('Password must be at least 8 characters long.');
-          setBusy(false);
-          return;
-        }
-        if (!/[A-Za-z]/.test(password) || !/[0-9]/.test(password)) {
-          logSecurityEvent('INPUT_VALIDATION_FAILURE', 'warn', { context: 'signup_password_complexity' });
-          setError('Password must include at least one letter and one number.');
-          setBusy(false);
-          return;
-        }
-        const userCredential = await createUserWithEmailAndPassword(auth, cleanEmail, password);
-        if (userCredential?.user) {
-          try {
-            await sendEmailVerification(userCredential.user);
-          } catch {
-            // Optional verification link failure should not abort signup
-          }
-        }
-        logSecurityEvent('AUTH_SIGNUP_SUCCESS', 'info', { email: maskEmail(cleanEmail) });
-      } else if (mode === 'login') {
-        await signInWithEmailAndPassword(auth, cleanEmail, password);
-        logSecurityEvent('AUTH_LOGIN_SUCCESS', 'info', { email: maskEmail(cleanEmail) });
-      } else {
-        try {
-          await sendPasswordResetEmail(auth, cleanEmail);
-          logSecurityEvent('AUTH_PASSWORD_RESET_REQUESTED', 'info', { email: maskEmail(cleanEmail) });
-        } catch (resetError) {
-          const code = typeof resetError === 'object' && resetError !== null && 'code' in resetError
-            ? String(resetError.code)
-            : '';
-          // Return identical response for non-existent users to prevent user enumeration
-          if (code !== 'auth/user-not-found') {
-            logSecurityEvent('AUTH_PASSWORD_RESET_FAILURE', 'warn', { code, email: maskEmail(cleanEmail) });
-            throw resetError;
-          }
-          logSecurityEvent('AUTH_PASSWORD_RESET_REQUESTED', 'info', { email: maskEmail(cleanEmail), enumerated: false });
-        }
-        setNotice('If an account exists for this email, a password reset link has been sent. Check your inbox.');
-      }
-    } catch (authError) {
-      const code = typeof authError === 'object' && authError !== null && 'code' in authError
-        ? String(authError.code)
-        : '';
-      if (mode === 'login') {
-        logSecurityEvent('AUTH_LOGIN_FAILURE', 'warn', { code, email: maskEmail(email) });
-      } else if (mode === 'signup') {
-        logSecurityEvent('AUTH_SIGNUP_FAILURE', 'warn', { code, email: maskEmail(email) });
-      }
-      setError(friendlyAuthError(authError, 'email', mode));
-    } finally {
-      setBusy(false);
-    }
-  };
-
   const handleGoogleSignIn = async () => {
-    if (!auth || configurationError || busy || googleBusy) return;
+    if (!auth || configurationError || googleBusy) return;
     setGoogleBusy(true);
     setGoogleSlow(false);
     setError('');
@@ -368,12 +289,6 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ configurationError, forc
     }
   };
 
-  const selectMode = (nextMode: AuthMode) => {
-    setMode(nextMode);
-    setError('');
-    setNotice('');
-  };
-
   return (
     <main className="min-h-screen bg-transparent text-slate-900 flex items-center justify-center px-4 py-10 pt-[calc(2.5rem+var(--safe-area-top))] pb-[calc(2.5rem+var(--safe-area-bottom))]">
       <motion.section
@@ -395,21 +310,9 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ configurationError, forc
         </div>
 
         <div className="p-6 sm:p-8">
-        <AnimatePresence mode="wait" initial={false}>
-          <motion.div
-            key={mode}
-            variants={reduceMotion ? undefined : motionVariants.card}
-            initial={reduceMotion ? false : 'initial'}
-            animate="animate"
-            exit={reduceMotion ? undefined : 'exit'}
-          >
-<h2 className="text-xl font-black text-[#172554]">
-            {mode === 'signup' ? 'Create your account' : mode === 'reset' ? 'Reset your password' : 'Log in'}
-          </h2>
+          <h2 className="text-xl font-black text-[#172554]">Log in</h2>
           <p className="text-sm text-slate-600 mt-1">
-            {mode === 'reset'
-              ? 'We’ll email you a link to choose a new password.'
-              : 'Sign in to securely access your saved courses and GPA.'}
+            Sign in with Google to securely access your saved courses and GPA.
           </p>
 
           {(configurationError || error) && (
@@ -425,81 +328,22 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ configurationError, forc
           )}
 
           {!configurationError && (
-            <form className="mt-6 space-y-4" onSubmit={handleSubmit}>
-              <label className="block">
-                <span className="block text-xs font-bold text-[#172554] mb-1.5">Email address</span>
-                <input
-                  type="email"
-                  autoComplete="email"
-                  required
-                  value={email}
-                  onChange={(event) => setEmail(event.target.value)}
-                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm focus:border-[#172554]"
-                  placeholder="you@gmail.com, you@outlook.com, etc."
-                />
-              </label>
-
-              {mode !== 'reset' && (
-                <div className="block">
-                  <label htmlFor="auth-password" className="mb-1.5 block text-xs font-bold text-[#172554]">Password</label>
-                  <div className="relative">
-                    <input
-                      id="auth-password"
-                      type={showPassword ? 'text' : 'password'}
-                      autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
-                      required
-                      minLength={mode === 'signup' ? 8 : undefined}
-                      value={password}
-                      onChange={(event) => setPassword(event.target.value)}
-                      className="w-full rounded-xl border border-slate-300 bg-white px-3 py-3 pr-11 text-sm focus:border-[#172554]"
-                      placeholder={mode === 'signup' ? 'At least 8 characters (letters & numbers)' : 'Your password'}
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowPassword((visible) => !visible)}
-                      aria-label={showPassword ? 'Hide password' : 'Show password'}
-                      title={showPassword ? 'Hide password' : 'Show password'}
-                      className="absolute inset-y-0 right-0 inline-flex w-11 items-center justify-center !bg-transparent bg-transparent border-0 shadow-none text-slate-500 hover:text-[#172554] focus:outline-none focus-visible:outline-2 focus-visible:outline-[#172554] cursor-pointer transition-colors"
-                    >
-                      {showPassword ? <EyeOff className="h-5 w-5" aria-hidden="true" /> : <Eye className="h-5 w-5" aria-hidden="true" />}
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              <button
-                type="submit"
-                disabled={busy || !auth}
-                className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#172554] px-4 py-3 text-xs font-bold text-white hover:bg-[#1e3a8a] disabled:opacity-60 disabled:cursor-wait cursor-pointer transition-colors"
-              >
-                {busy ? <LoaderCircle className="w-4 h-4 animate-spin" aria-hidden="true" /> : <BookOpen className="w-4 h-4" aria-hidden="true" />}
-                {busy ? 'Please wait…' : mode === 'signup' ? 'Create account' : mode === 'reset' ? 'Send reset link' : 'Log in'}
-              </button>
-            </form>
-          )}
-
-          {!configurationError && mode !== 'reset' && (
-            <div className="mt-5">
-              <div className="flex items-center gap-3" aria-hidden="true">
-                <span className="h-px flex-1 bg-slate-200" />
-                <span className="text-[10px] font-bold text-slate-500">or</span>
-                <span className="h-px flex-1 bg-slate-200" />
-              </div>
+            <div className="mt-6">
               <button
                 type="button"
                 onClick={() => void handleGoogleSignIn()}
-                disabled={busy || googleBusy || !auth}
-                className="mt-4 w-full inline-flex items-center justify-center gap-3 rounded-xl border border-slate-300 bg-white px-4 py-3 text-xs font-bold text-[#172554] hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#172554] disabled:cursor-wait disabled:opacity-60 cursor-pointer transition-colors"
+                disabled={googleBusy || !auth}
+                className="w-full inline-flex items-center justify-center gap-3 rounded-xl border border-[#d97757] dark:border-[#e08564] bg-[#d97757] dark:bg-[#e08564] px-4 py-3 text-xs font-bold text-white shadow-xs hover:bg-[#b95f43] dark:hover:bg-[#cf6d4c] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#d97757] dark:focus-visible:outline-[#e08564] disabled:cursor-wait disabled:opacity-60 cursor-pointer transition-colors"
               >
                 {googleBusy ? (
                   <LoaderCircle className="w-4 h-4 animate-spin" aria-hidden="true" />
                 ) : (
-                  <svg className="h-4 w-4" viewBox="0 0 24 24" aria-hidden="true">
-                    <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.1 5.1 0 0 1-2.2 3.31v2.77h3.57c2.08-1.92 3.27-4.75 3.27-8.09Z" />
-                    <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.15v2.84A11 11 0 0 0 12 23Z" />
-                    <path fill="#FBBC05" d="M5.84 14.1a6.6 6.6 0 0 1 0-4.2V7.06H2.15a11 11 0 0 0 0 9.88l3.69-2.84Z" />
-                    <path fill="#EA4335" d="M12 5.36c1.62 0 3.06.56 4.21 1.64l3.15-3.15A10.54 10.54 0 0 0 12 1a11 11 0 0 0-9.85 6.06L5.84 9.9C6.71 7.29 9.14 5.36 12 5.36Z" />
-                  </svg>
+                  <img
+                    src={googleIconPng}
+                    alt=""
+                    className="h-4 w-4 shrink-0 object-contain"
+                    aria-hidden="true"
+                  />
                 )}
                 {googleBusy ? 'Redirecting to Google…' : 'Continue with Google'}
               </button>
@@ -511,7 +355,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ configurationError, forc
             </div>
           )}
 
-          <div className={`${configurationError ? 'mt-6' : 'mt-5'} flex flex-col items-start gap-3 text-sm`}>
+          <div className={`${configurationError ? 'mt-6' : 'mt-4'} flex flex-col items-start gap-3 text-sm`}>
             <button
               type="button"
               onClick={() => setShowGuestConfirmation(true)}
@@ -519,30 +363,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ configurationError, forc
             >
               Continue as guest
             </button>
-            {!configurationError && mode === 'login' && (
-              <button type="button" onClick={() => selectMode('reset')} className="bg-transparent font-semibold text-[#1e3a8a] hover:underline">
-                Forgot password?
-              </button>
-            )}
-            {!configurationError && mode === 'reset' ? (
-              <button type="button" onClick={() => selectMode('login')} className="bg-transparent font-semibold text-[#1e3a8a] hover:underline">
-                Back to log in
-              </button>
-            ) : !configurationError ? (
-              <p className="text-slate-600">
-                {mode === 'signup' ? 'Already have an account?' : 'New to CalCredit?'}{' '}
-                <button
-                  type="button"
-                  onClick={() => selectMode(mode === 'signup' ? 'login' : 'signup')}
-                  className="bg-transparent font-bold text-[#1e3a8a] hover:underline"
-                >
-                  {mode === 'signup' ? 'Log in' : 'Create account'}
-                </button>
-              </p>
-            ) : null}
           </div>
-          </motion.div>
-        </AnimatePresence>
       </div>
       </motion.section>
 

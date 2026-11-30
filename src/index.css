@@ -664,13 +664,8 @@ html.theme-switching #calcredit-ambient-bg {
 
 html.theme-switching #root :where(
   header, nav, aside, footer, main, section, article, dialog, form,
-  table, thead, tbody, tfoot, tr, th, td,
-  ul, ol, dl, dt, dd, li,
   [role="dialog"], [role="status"], [role="region"], [role="tabpanel"], [role="navigation"],
-  button, a, input, select, textarea,
-  p, h1, h2, h3, h4, h5, h6, span, label, b, strong, em, small,
-  div,
-  .transition-colors
+  button, a, input, select, textarea
 ):not(svg, svg *) {
   transition-property: color, background-color, border-color !important;
   transition-duration: 560ms !important;

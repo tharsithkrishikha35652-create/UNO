@@ -6,9 +6,16 @@ import {
   calculateTargetGradeEseRequirement,
   EndSemesterSection,
 } from '../src/components/EndSemesterSection';
-import { ContinuousAssessmentSection } from '../src/components/ContinuousAssessmentSection';
+import {
+  calculateTargetGradeCa2Requirement,
+  ContinuousAssessmentSection,
+} from '../src/components/ContinuousAssessmentSection';
 import { calculateMarks, DEFAULT_SUBJECT, GRADE_SCALE } from '../src/calculatorUtils';
-import { isTargetSimulatorReady, applyEstimatedScores } from '../src/components/GPACalculator';
+import {
+  isCa2TargetSimulatorReady,
+  isTargetSimulatorReady,
+  applyEstimatedScores,
+} from '../src/components/GPACalculator';
 import { SubjectData } from '../src/types';
 
 describe('Target Grade Simulator - ESE Minimum Passing Requirement', () => {
@@ -442,5 +449,88 @@ describe('ContinuousAssessmentSection - Collapsible Dropdown UI', () => {
     );
 
     expect(html).toContain('Marks Contributed:');
+    expect(html).not.toContain('Target Grade Simulator');
+  });
+});
+
+describe('CA 2 Target Grade Simulator', () => {
+  it('computes required CA 2 test marks, Already Secured, and Unattainable states', () => {
+    const reqS = calculateTargetGradeCa2Requirement({
+      targetMinScore: 91,
+      totalWithoutCa2Test: 79,
+      testWeight: 15,
+      numericTestMax: 50,
+    });
+    expect(reqS).toEqual({ neededTest: 40, isImpossible: false, isAlreadySecured: false });
+
+    const reqSecured = calculateTargetGradeCa2Requirement({
+      targetMinScore: 50,
+      totalWithoutCa2Test: 55,
+      testWeight: 15,
+      numericTestMax: 50,
+    });
+    expect(reqSecured).toEqual({ neededTest: 0, isImpossible: false, isAlreadySecured: true });
+
+    const reqImpossible = calculateTargetGradeCa2Requirement({
+      targetMinScore: 91,
+      totalWithoutCa2Test: 70,
+      testWeight: 15,
+      numericTestMax: 50,
+    });
+    expect(reqImpossible.isImpossible).toBe(true);
+    expect(reqImpossible.neededTest).toBeGreaterThan(50);
+  });
+
+  it('requires both CA 1 and ESE marks to be entered for CA 2 simulator readiness', () => {
+    const base: SubjectData = {
+      ...DEFAULT_SUBJECT,
+      id: 'sub_ca2',
+      name: 'Engineering Physics',
+      courseType: 'theory',
+      test1: 42,
+      test2: '',
+      act1No: 1,
+      act2No: 1,
+      act1Scores: [10],
+      act2Scores: [10],
+      ese: 80,
+    };
+
+    expect(isCa2TargetSimulatorReady(base, false)).toBe(true);
+    expect(isCa2TargetSimulatorReady({ ...base, test1: '' }, false)).toBe(false);
+    expect(isCa2TargetSimulatorReady({ ...base, ese: '' }, false)).toBe(false);
+  });
+
+  it('renders Target Grade Simulator in CA 2 section', () => {
+    const html = renderToString(
+      React.createElement(ContinuousAssessmentSection, {
+        number: 2,
+        title: 'Continuous Assessment 2',
+        testMax: 50,
+        test: '',
+        onTestMaxChange: () => {},
+        onTestChange: () => {},
+        testPoints: 0,
+        testWeight: 15,
+        actNo: 1,
+        onActNoChange: () => {},
+        actScores: [10],
+        onActScoresChange: () => {},
+        actPoints: 2.5,
+        actWeight: 2.5,
+        actStartIndex: 2,
+        labNo: 0,
+        onLabNoChange: () => {},
+        labScores: [],
+        onLabScoresChange: () => {},
+        labPoints: 0,
+        labWeight: 0,
+        labStartIndex: 1,
+        isSimulatorReady: false,
+        totalWithoutTest: 0,
+      })
+    );
+
+    expect(html).toContain('Target Grade Simulator');
   });
 });

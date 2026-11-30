@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { transitions } from '../motion';
-import { AlertCircle, BookOpen, Check, CheckCircle2, Circle, GraduationCap, PencilLine, Search, X } from 'lucide-react';
+import { BookOpen, Check, CheckCircle2, GraduationCap, PencilLine, Search, X } from 'lucide-react';
 import { acknowledgeSelection } from '../haptics';
 import type { PresetCourse, SemesterNumber } from './SubjectSelectionDialog';
 import type {
@@ -26,23 +26,14 @@ interface DesktopCoursesPanelProps {
 function CourseProgressStatus({ progress }: { progress: CourseProgress }) {
   const reduceMotion = useReducedMotion();
   const isComplete = progress === 'Calculated' || progress === 'Marks completed';
-  const isMissing = progress === 'Missing information';
   const isInProgress = progress === 'Marks entered' || progress === 'In progress';
 
-  const Icon = isComplete
-    ? CheckCircle2
-    : isMissing
-      ? AlertCircle
-      : isInProgress
-        ? PencilLine
-        : Circle;
+  const Icon = isComplete ? CheckCircle2 : PencilLine;
   const iconClass = isComplete
     ? 'text-emerald-700'
-    : isMissing
-      ? 'text-amber-700'
-      : isInProgress
-        ? 'text-blue-800'
-        : 'text-slate-400';
+    : isInProgress
+      ? 'text-blue-800'
+      : 'text-slate-500';
 
   return (
     <AnimatePresence mode="wait" initial={false}>

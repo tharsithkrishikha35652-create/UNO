@@ -47,14 +47,16 @@ import { ContinuousAssessmentMarksSection } from "./components/ContinuousAssessm
 import { MaxMarksInput } from "./components/MaxMarksInput";
 import {
   applyEstimatedScores,
-  calculateEstimatedSemesterGpa,
   GPACalculator,
   hasEstimateableComponents,
+  isCa2TargetSimulatorReady,
   isTargetSimulatorReady,
   subjectMarksComplete,
 } from "./components/GPACalculator";
 import { MobileBottomNavigation } from "./components/MobileBottomNavigation";
-import { MobileCoursesSheet } from "./components/MobileCoursesSheet";
+const MobileCoursesSheet = React.lazy(() =>
+  import("./components/MobileCoursesSheet").then((m) => ({ default: m.MobileCoursesSheet }))
+);
 import { MobileSwipeNavigator } from "./components/MobileSwipeNavigator";
 import { acknowledgeInteraction, acknowledgeSelection, acknowledgeCompletion } from "./haptics";
 import { DesktopCoursesPanel } from "./components/DesktopCoursesPanel";
@@ -71,11 +73,17 @@ import { ThemeToggle, type AppTheme } from "./components/ThemeToggle";
 import CalCreditLogo from "./components/CalCreditLogo";
 import LaunchAnimation from "./components/LaunchAnimation";
 import { AmbientWallpaper } from "./components/AmbientWallpaper";
-import { CGPAHub } from "./components/CGPAHub";
+const CGPAHub = React.lazy(() =>
+  import("./components/CGPAHub").then((m) => ({ default: m.CGPAHub }))
+);
 import { GPA_COURSES, getGpaCourses, getAllGpaCourses } from "./gpaCourses";
 import { AuthScreen, GOOGLE_REDIRECT_PENDING_KEY } from "./components/AuthScreen";
-import { FeedbackHub } from "./components/FeedbackHub";
-import { CreditsScreen } from "./components/CreditsScreen";
+const FeedbackHub = React.lazy(() =>
+  import("./components/FeedbackHub").then((m) => ({ default: m.FeedbackHub }))
+);
+const CreditsScreen = React.lazy(() =>
+  import("./components/CreditsScreen").then((m) => ({ default: m.CreditsScreen }))
+);
 import { ForceUpdateScreen } from "./components/ForceUpdateScreen";
 import {
   CURRENT_APP_VERSION,
@@ -518,7 +526,10 @@ function getCourseProgress(
   calculatedSignatures: Record<string, string>
 ): CourseProgress {
   if (!subject || !hasEnteredSubjectMarks(subject)) return "Not started";
-  if (calculatedSignatures[subject.id] === JSON.stringify(subject) || subjectMarksComplete(subject)) {
+  if (
+    Boolean(calculatedSignatures[subject.id]) &&
+    (calculatedSignatures[subject.id] === JSON.stringify(subject) || subjectMarksComplete(subject))
+  ) {
     return "Marks completed";
   }
 
@@ -717,31 +728,33 @@ export default function App() {
     const nextTheme: AppTheme = currentTheme === "light" ? "dark" : "light";
 
     // 1. Immediately stamp theme-switching class and target theme attributes onto the document root.
-    // This allows Chromium's style system and the video compositor to begin the 560ms transition on frame 0.
     document.documentElement.classList.add("theme-switching");
     document.documentElement.dataset.theme = nextTheme;
     document.documentElement.classList.toggle("dark", nextTheme === "dark");
 
-    try {
-      window.localStorage.setItem(THEME_STORAGE_KEY, nextTheme);
-    } catch (error) {
-      console.error("Unable to save the theme preference:", error);
-    }
-    try {
-      const androidBridge = (window as unknown as {
-        AndroidInsets?: {
-          setDarkMode?: (isDark: boolean) => void;
-        };
-      })?.AndroidInsets;
-      androidBridge?.setDarkMode?.(nextTheme === "dark");
-    } catch {
-      // Non-blocking fallback
-    }
-
-    // 2. Mark React state update as a non-blocking transition so component reconciliation
-    // does not block the initial animation frames on the main thread.
-    React.startTransition(() => {
-      setTheme(nextTheme);
+    // 2. Defer storage I/O, native bridge, and React state reconciliation until after paint
+    // so the interaction yields immediately and keeps INP low.
+    window.requestAnimationFrame(() => {
+      React.startTransition(() => {
+        setTheme(nextTheme);
+      });
+      window.setTimeout(() => {
+        try {
+          window.localStorage.setItem(THEME_STORAGE_KEY, nextTheme);
+        } catch (error) {
+          console.error("Unable to save the theme preference:", error);
+        }
+        try {
+          const androidBridge = (window as unknown as {
+            AndroidInsets?: {
+              setDarkMode?: (isDark: boolean) => void;
+            };
+          })?.AndroidInsets;
+          androidBridge?.setDarkMode?.(nextTheme === "dark");
+        } catch {
+          // Non-blocking fallback
+        }
+      }, 0);
     });
 
     themeSwitchTimeoutRef.current = window.setTimeout(() => {
@@ -918,7 +931,9 @@ export default function App() {
   } else if (typeof window !== "undefined" && window.location.search.includes("screen=credits")) {
     content = (
       <div className="min-h-screen p-4">
-        <CreditsScreen />
+        <React.Suspense fallback={null}>
+          <CreditsScreen />
+        </React.Suspense>
       </div>
     );
   } else if (typeof window !== "undefined" && window.location.search.includes("screen=courses")) {
@@ -938,6 +953,7 @@ export default function App() {
             <p>Score: 45 / 50</p>
           </div>
         </div>
+        <React.Suspense fallback={null}>
         <MobileCoursesSheet
           isOpen={true}
           semester={1}
@@ -961,6 +977,7 @@ export default function App() {
           onSelectCourse={() => {}}
           onCalculateGpa={() => {}}
         />
+        </React.Suspense>
       </div>
     );
   } else if (typeof window !== "undefined" && window.location.search.includes("screen=profile")) {
@@ -1008,7 +1025,9 @@ export default function App() {
   } else if (typeof window !== "undefined" && window.location.search.includes("screen=cgpa")) {
     content = (
       <div className="min-h-screen p-4">
-        <CGPAHub department="CSE" />
+        <React.Suspense fallback={null}>
+          <CGPAHub department="CSE" />
+        </React.Suspense>
       </div>
     );
   } else if (typeof window !== "undefined" && window.location.search.includes("screen=ca-dropdown")) {
@@ -1293,8 +1312,14 @@ function AuthenticatedApp({
   }, [selectedSemester, currentSubjectId, activeTab]);
 
   const [saveError, setSaveError] = useState("");
+  const [saveErrorCanRetrySync, setSaveErrorCanRetrySync] = useState(false);
   const [isErrorDismissing, setIsErrorDismissing] = useState(false);
   const errorTimeoutRef = useRef<number | null>(null);
+
+  const showToastError = useCallback((message: string, canRetrySync = false) => {
+    setSaveError(message);
+    setSaveErrorCanRetrySync(Boolean(message && canRetrySync));
+  }, []);
 
   useEffect(() => {
     if (!showEstimateHelp) return;
@@ -1334,7 +1359,7 @@ function AuthenticatedApp({
     errorTimeoutRef.current = window.setTimeout(() => {
       setIsErrorDismissing(true);
       errorTimeoutRef.current = window.setTimeout(() => {
-        setSaveError("");
+        showToastError("");
         setIsErrorDismissing(false);
       }, 320);
     }, 7000);
@@ -1344,7 +1369,7 @@ function AuthenticatedApp({
         window.clearTimeout(errorTimeoutRef.current);
       }
     };
-  }, [saveError]);
+  }, [saveError, showToastError]);
 
   const handleDismissSaveError = () => {
     if (errorTimeoutRef.current) {
@@ -1352,7 +1377,7 @@ function AuthenticatedApp({
     }
     setIsErrorDismissing(true);
     errorTimeoutRef.current = window.setTimeout(() => {
-      setSaveError("");
+      showToastError("");
       setIsErrorDismissing(false);
     }, 320);
   };
@@ -1530,7 +1555,10 @@ function AuthenticatedApp({
           setIncludeEstimates(cachedWorkspace.preferences.includeEstimates);
           setEstimatePercentage(cachedWorkspace.preferences.estimatePercentage);
           preferencesSignatureRef.current = JSON.stringify(cachedWorkspace.preferences);
-          setSaveError("Using this device's saved workspace. Pending changes will sync when connection returns.");
+          showToastError(
+            "Using this device's saved workspace. Pending changes will sync when connection returns.",
+            true
+          );
           setDataLoading(false);
           return;
         }
@@ -1603,7 +1631,10 @@ function AuthenticatedApp({
     const snapshot = [...subjects];
     const timeout = window.setTimeout(() => {
       if (!isOnline) {
-        setSaveError("You're offline. Your changes are saved on this device and will sync when you're back online.");
+        showToastError(
+          "You're offline. Your changes are saved on this device and will sync when you're back online.",
+          true
+        );
         return;
       }
       persistQueueRef.current = persistQueueRef.current
@@ -1638,17 +1669,20 @@ function AuthenticatedApp({
             }
             writeOfflineDraft(draft);
             if (!draft.pendingSubjectIds.length && !draft.deletedSubjectIds.length && !Object.keys(draft.pendingGrades).length) {
-              setSaveError("");
+              showToastError("");
             }
           } else {
-            setSaveError("");
+            showToastError("");
           }
         })
         .catch((error: unknown) => {
           console.error("Unable to save account data:", error);
-          setSaveError(!navigator.onLine
-            ? "You're offline. Your changes are saved on this device and will sync when you're back online."
-            : `You're online, but sync failed (Firebase: ${firebaseErrorCode(error)}). Your changes remain saved on this device; retry sync.`);
+          showToastError(
+            !navigator.onLine
+              ? "You're offline. Your changes are saved on this device and will sync when you're back online."
+              : `You're online, but sync failed (Firebase: ${firebaseErrorCode(error)}). Your changes remain saved on this device; retry sync.`,
+            true
+          );
         });
     }, 450);
     return () => window.clearTimeout(timeout);
@@ -1680,7 +1714,7 @@ function AuthenticatedApp({
         })
         .catch((error: unknown) => {
           console.error("Unable to save account preferences:", error);
-          setSaveError("Your latest preferences could not be saved.");
+          showToastError("Your latest preferences could not be saved.", true);
         });
     }, 350);
     return () => window.clearTimeout(timeout);
@@ -1761,13 +1795,11 @@ function AuthenticatedApp({
     document.addEventListener("focusin", onFocusIn);
     document.addEventListener("focusout", onFocusOut);
     viewport?.addEventListener("resize", keepFocusedFieldVisible);
-    viewport?.addEventListener("scroll", keepFocusedFieldVisible);
     return () => {
       if (frame !== null) window.cancelAnimationFrame(frame);
       document.removeEventListener("focusin", onFocusIn);
       document.removeEventListener("focusout", onFocusOut);
       viewport?.removeEventListener("resize", keepFocusedFieldVisible);
-      viewport?.removeEventListener("scroll", keepFocusedFieldVisible);
     };
   }, []);
 
@@ -2265,7 +2297,7 @@ function AuthenticatedApp({
       setIsMobileCoursesOpen(false);
       setIsDialogOpen(false);
     }
-    setSaveError("");
+    showToastError("");
   };
 
   const handleProfileLogout = () => {
@@ -2395,7 +2427,7 @@ function AuthenticatedApp({
     let incompleteMessage = "";
     if (calculationType === "self-learning" && !hasMark(subjectSnapshot.ese)) {
       incompleteMessage =
-        "Enter the final mark from the approved Self-Learning Course provider.";
+        "Enter all marks (final mark from the approved Self-Learning Course provider) before calculating.";
     } else if (
       calculationType === "mini-project" &&
       (!subjectSnapshot.miniProjectMarks ||
@@ -2407,7 +2439,7 @@ function AuthenticatedApp({
         ].some((mark) => !hasMark(mark)))
     ) {
       incompleteMessage =
-        "Enter Review I, Review II, and both Review III component marks before calculating.";
+        "Enter all marks (Review I, Review II, and both Review III components) before calculating.";
     } else if (
       calculationType === "internship-training" &&
       (!subjectSnapshot.internshipTrainingMarks ||
@@ -2419,7 +2451,7 @@ function AuthenticatedApp({
         ].some((mark) => !hasMark(mark)))
     ) {
       incompleteMessage =
-        "Enter the report, presentation, department viva, and industry representative viva marks before calculating.";
+        "Enter all marks (report, presentation, department viva, and industry representative viva) before calculating.";
     } else if (
       calculationType === "universal-human-values" &&
       (!hasMark(subjectSnapshot.test1) ||
@@ -2433,7 +2465,7 @@ function AuthenticatedApp({
           .some((score) => !hasMark(score)))
     ) {
       incompleteMessage =
-        "Enter the UHV test mark and at least one assignment mark in each 15% assessment.";
+        "Enter all marks (UHV test mark and at least one assignment mark in each 15% assessment) before calculating.";
     } else if (
       calculationType === "laboratory-course" &&
       [
@@ -2467,7 +2499,7 @@ function AuthenticatedApp({
         (!hasMark(subjectSnapshot.test1) || !hasMark(subjectSnapshot.test2))
       )
         incompleteMessage =
-          "Enter marks for both assessments before calculating.";
+          "Enter all marks (including both assessment test marks) before calculating.";
       else if (
         weights.actWeight > 0 &&
         !includeEstimates &&
@@ -2481,7 +2513,7 @@ function AuthenticatedApp({
             .some((mark) => !hasMark(mark)))
       )
         incompleteMessage =
-          "Enter at least one activity mark for each assessment before calculating.";
+          "Enter all marks (including at least one activity mark for each assessment) before calculating.";
       else if (
         weights.labWeight > 0 &&
         !includeEstimates &&
@@ -2495,25 +2527,25 @@ function AuthenticatedApp({
             .some((mark) => !hasMark(mark)))
       )
         incompleteMessage =
-          "Enter at least one practical/lab mark for each assessment before calculating.";
+          "Enter all marks (including at least one practical/lab mark for each assessment) before calculating.";
       else if (weights.eseTheoryWeight > 0 && !hasMark(subjectSnapshot.ese))
         incompleteMessage =
-          "Enter the end-semester theory mark before calculating.";
+          "Enter all marks (including the end-semester theory mark) before calculating.";
       else if (
         weights.eseLabWeight > 0 &&
         !includeEstimates &&
         !hasMark(subjectSnapshot.eseLab)
       )
         incompleteMessage =
-          "Enter the end-semester practical mark or enable estimates before calculating.";
+          "Enter all marks (including the end-semester practical mark, or enable estimates) before calculating.";
     }
     if (incompleteMessage) {
-      setSaveError(incompleteMessage);
+      showToastError(incompleteMessage, false);
       return;
     }
 
     setCalculationState("calculating");
-    setSaveError("");
+    showToastError("");
     const gradeRecord = {
       inputSignature,
       credits: course?.credits ?? 0,
@@ -2571,7 +2603,10 @@ function AuthenticatedApp({
     try {
       if (user) {
         if (!isOnline) {
-          setSaveError("You're offline. Your grade and changes are saved on this device and will sync when you're back online.");
+          showToastError(
+            "You're offline. Your grade and changes are saved on this device and will sync when you're back online.",
+            true
+          );
           return;
         }
         const syncTask = persistQueueRef.current.then(async () => {
@@ -2610,14 +2645,17 @@ function AuthenticatedApp({
           ...previous,
           [subjectIdAtStart]: inputSignature,
         }));
-        setSaveError("");
+        showToastError("");
       }
       setCalculationState("success");
     } catch (error) {
       console.error("Unable to save calculated grade:", error);
-      setSaveError(!navigator.onLine
-        ? "You're offline. Your grade and changes are saved on this device and will sync when you're back online."
-        : `You're online, but grade sync failed (Firebase: ${firebaseErrorCode(error)}). Your grade is saved on this device; retry sync.`);
+      showToastError(
+        !navigator.onLine
+          ? "You're offline. Your grade and changes are saved on this device and will sync when you're back online."
+          : `You're online, but grade sync failed (Firebase: ${firebaseErrorCode(error)}). Your grade is saved on this device; retry sync.`,
+        true
+      );
       setCalculationState("success");
     }
   };
@@ -3195,29 +3233,31 @@ function AuthenticatedApp({
 
       {saveError && (
         <div
-          className={`fixed inset-x-3 z-[100] flex items-start justify-between gap-3 rounded-xl border border-rose-300 bg-rose-50 p-3 text-sm text-rose-900 shadow-lg sm:inset-x-auto sm:right-6 sm:w-[min(28rem,calc(100vw-3rem))] ${
+          className={`fixed inset-x-3 z-[100] flex items-center justify-between gap-3 rounded-xl border border-rose-300 bg-rose-50 p-3 text-sm text-rose-900 shadow-lg sm:inset-x-auto sm:right-6 sm:w-[min(28rem,calc(100vw-3rem))] ${
             isErrorDismissing ? "toast-exit-lr pointer-events-none" : "toast-in"
           } bottom-[calc(6.25rem+var(--safe-area-bottom))] md:bottom-6 transition-[bottom] duration-300 ease-out`}
           role="alert"
           aria-live="assertive"
         >
-          <span className="min-w-0 break-words">{saveError}</span>
-          {user && isOnline && (
+          <span className="min-w-0 break-words font-medium">{saveError}</span>
+          <div className="flex shrink-0 items-center gap-2">
+            {user && isOnline && saveErrorCanRetrySync && (
+              <button
+                type="button"
+                onClick={() => setSyncAttempt((attempt) => attempt + 1)}
+                className="rounded-lg bg-[#172554] dark:bg-[#d97757] px-3 py-1.5 text-xs font-bold text-white hover:opacity-90 transition-opacity cursor-pointer focus-visible:outline-2 focus-visible:outline-[#172554]"
+              >
+                Retry sync
+              </button>
+            )}
             <button
               type="button"
-              onClick={() => setSyncAttempt((attempt) => attempt + 1)}
-              className="min-h-11 shrink-0 font-bold underline underline-offset-2"
+              onClick={handleDismissSaveError}
+              className="rounded-lg border border-rose-300 dark:border-rose-700/60 bg-white dark:bg-[#202024] px-3 py-1.5 text-xs font-bold text-rose-900 dark:text-rose-200 hover:bg-rose-100/70 dark:hover:bg-rose-950/40 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-rose-600"
             >
-              Retry sync
+              Dismiss
             </button>
-          )}
-          <button
-            type="button"
-            onClick={handleDismissSaveError}
-            className="min-h-11 shrink-0 font-bold underline underline-offset-2"
-          >
-            Dismiss
-          </button>
+          </div>
         </div>
       )}
 
@@ -3314,10 +3354,16 @@ function AuthenticatedApp({
                 exit={reduceMotion ? undefined : "exit"}
               >
                 {activeScreenKey === "feedback" && (
-                  <FeedbackHub user={user} guestMode={guestMode} />
+                  <React.Suspense fallback={null}>
+                    <FeedbackHub user={user} guestMode={guestMode} />
+                  </React.Suspense>
                 )}
 
-                {activeScreenKey === "credits" && <CreditsScreen />}
+                {activeScreenKey === "credits" && (
+                  <React.Suspense fallback={null}>
+                    <CreditsScreen />
+                  </React.Suspense>
+                )}
 
                 {activeScreenKey === "courses" && (
                   <div className="hidden md:block">
@@ -3366,7 +3412,6 @@ function AuthenticatedApp({
                             onSelectCourse={handleOpenPresetCourse}
                             onSelectElective={handleOpenElectivePicker}
                             onCalculateGpa={() => setActiveTab("gpa")}
-                            estimatedGpa={calculateEstimatedSemesterGpa(selectedSemester, subjects, currentDepartment)}
                           />
                         </div>
 
@@ -3861,7 +3906,7 @@ function AuthenticatedApp({
                             calculationState={calculationState}
                             hasCalculated={hasCalculatedCurrentSubject}
                             guestMode={guestMode}
-                            savePending={Boolean(user && saveError)}
+                            savePending={Boolean(user && saveError && saveErrorCanRetrySync)}
                             onMarksChange={(projectWorkMarks) =>
                               updateCurrentSubject({ projectWorkMarks })
                             }
@@ -4061,6 +4106,13 @@ function AuthenticatedApp({
                                 estimatedMarks={currentSubjectUsesEstimates}
                                 estimatePercentage={estimatePercentage}
                                 onUncheckEstimate={() => updateEstimateSettings(false)}
+                                isSimulatorReady={isCa2TargetSimulatorReady(
+                                  currentSubject,
+                                  currentSubjectUsesEstimates
+                                )}
+                                totalWithoutTest={
+                                  breakdown.total - breakdown.test2_p
+                                }
                               />
                             )}
 
@@ -4071,7 +4123,7 @@ function AuthenticatedApp({
                                 onCalculate={() => void handleCalculateMarks()}
                                 calculationState={calculationState}
                                 hasCalculated={hasCalculatedCurrentSubject}
-                                savePending={Boolean(user && saveError)}
+                                savePending={Boolean(user && saveError && saveErrorCanRetrySync)}
                                 guestMode={guestMode}
                                 ese={currentSubject.ese}
                                 onEseChange={(val) =>
@@ -4165,7 +4217,7 @@ function AuthenticatedApp({
                                 ? "Calculating result…"
                                 : calculationState === "saving"
                                 ? "Saving result to your account…"
-                                : saveError
+                                : saveError && saveErrorCanRetrySync
                                 ? "Grade calculated; waiting to sync your account."
                                 : guestMode
                                 ? "Result calculated for this temporary session only."
@@ -4301,7 +4353,9 @@ function AuthenticatedApp({
                 )}
 
                 {activeScreenKey === "cgpa" && (
-                  <CGPAHub department={currentDepartment} />
+                  <React.Suspense fallback={null}>
+                    <CGPAHub department={currentDepartment} />
+                  </React.Suspense>
                 )}
               </motion.div>
             </AnimatePresence>
@@ -4310,6 +4364,7 @@ function AuthenticatedApp({
         })()}
       </main>
 
+      <React.Suspense fallback={null}>
       <MobileCoursesSheet
         isOpen={isMobileCoursesOpen}
         semester={selectedSemester}
@@ -4329,6 +4384,7 @@ function AuthenticatedApp({
           setActiveTab("gpa");
         }}
       />
+      </React.Suspense>
 
       <ProfileDrawer
         isOpen={isProfileOpen}

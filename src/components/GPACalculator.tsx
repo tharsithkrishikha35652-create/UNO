@@ -297,6 +297,49 @@ export function isTargetSimulatorReady(
   return true;
 }
 
+/**
+ * Returns true when CA 1 and ESE marks are entered so the CA 2 Target Grade Simulator can run.
+ */
+export function isCa2TargetSimulatorReady(
+  subject: SubjectData | null | undefined,
+  includeEstimates = false
+): boolean {
+  if (!subject || !subject.name?.trim()) return false;
+
+  const courseType = getCourseType(subject);
+  const weights = getCourseWeights(courseType);
+
+  if (weights.testWeight <= 0) return false;
+
+  // 1. CA 1 test mark must be entered
+  if (!entered(subject.test1)) return false;
+
+  // 2. Activities & labs must be entered unless estimated
+  if (weights.actWeight > 0 && !includeEstimates) {
+    if (!entered(subject.act1No) || !entered(subject.act2No)) return false;
+    const act1Count = Math.floor(Number(subject.act1No) || 0);
+    const act2Count = Math.floor(Number(subject.act2No) || 0);
+    if (act1Count <= 0 || act2Count <= 0) return false;
+    if (!scoresComplete(act1Count, subject.act1Scores)) return false;
+    if (!scoresComplete(act2Count, subject.act2Scores)) return false;
+  }
+
+  if (weights.labWeight > 0 && !includeEstimates) {
+    if (!entered(subject.lab1No) || !entered(subject.lab2No)) return false;
+    const lab1Count = Math.floor(Number(subject.lab1No) || 0);
+    const lab2Count = Math.floor(Number(subject.lab2No) || 0);
+    if (lab1Count <= 0 || lab2Count <= 0) return false;
+    if (!scoresComplete(lab1Count, subject.lab1Scores)) return false;
+    if (!scoresComplete(lab2Count, subject.lab2Scores)) return false;
+  }
+
+  // 3. End Semester Examination (ESE) marks must be entered
+  if (weights.eseTheoryWeight > 0 && !entered(subject.ese)) return false;
+  if (weights.eseLabWeight > 0 && !includeEstimates && !entered(subject.eseLab)) return false;
+
+  return true;
+}
+
 export function isGpaReady(
   subjects: SubjectData[],
   includeEstimates = false,
@@ -320,60 +363,6 @@ export function isGpaReady(
       calculatedSignatures[subject.id] === JSON.stringify(subject)
     ));
   });
-}
-
-export interface EstimatedSemesterGpaResult {
-  gpa: number | null;
-  completedCount: number;
-  totalCount: number;
-  isProvisional: boolean;
-}
-
-export function calculateEstimatedSemesterGpa(
-  semester: number,
-  subjects: SubjectData[],
-  department?: string
-): EstimatedSemesterGpaResult {
-  const courseList = getGpaCourses(department);
-  const presets = getPresetCourses(department);
-  const semesterCourses = courseList.filter((course) => course.semester === semester);
-  if (semesterCourses.length === 0) {
-    return { gpa: null, completedCount: 0, totalCount: 0, isProvisional: false };
-  }
-
-  let totalWeighted = 0;
-  let totalCredits = 0;
-  let completedCount = 0;
-
-  for (const course of semesterCourses) {
-    const subject = findCourseSubject(subjects, course, presets);
-    if (!subject) continue;
-    const isComplete = subjectMarksComplete(subject);
-    if (isComplete) {
-      completedCount++;
-      const breakdown = calculateMarks(subject);
-      totalWeighted += course.credits * breakdown.grade.gradePoint;
-      totalCredits += course.credits;
-    }
-  }
-
-  if (completedCount === 0 || totalCredits === 0) {
-    return {
-      gpa: null,
-      completedCount: 0,
-      totalCount: semesterCourses.length,
-      isProvisional: true,
-    };
-  }
-
-  const rawGpa = totalWeighted / totalCredits;
-  const roundedGpa = Math.round(rawGpa * 100) / 100;
-  return {
-    gpa: roundedGpa,
-    completedCount,
-    totalCount: semesterCourses.length,
-    isProvisional: completedCount < semesterCourses.length,
-  };
 }
 
 interface GPACalculatorProps {
@@ -954,16 +943,30 @@ export const GPACalculator: React.FC<GPACalculatorProps> = ({
             <div className="px-5 py-3 bg-slate-50/80 dark:bg-[#1a1a1c] border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2.5 shrink-0">
               <span className="text-xs font-bold text-slate-600 dark:text-slate-300">Quick Fill:</span>
               <div className="flex flex-wrap items-center gap-1.5">
-                {['S', 'A+', 'A', 'B+'].map((letter) => (
-                  <button
-                    key={letter}
-                    type="button"
-                    onClick={() => setAllGrades(letter)}
-                    className="rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#202024] px-3 py-1 text-xs font-bold text-[#172554] dark:text-[#f1f1f3] hover:border-[#d97757] hover:text-[#d97757] dark:hover:border-[#e08564] dark:hover:text-[#e08564] shadow-2xs transition-colors cursor-pointer active:scale-95"
-                  >
-                    All {letter}
-                  </button>
-                ))}
+                {['S', 'A+', 'A', 'B+'].map((letter) => {
+                  const isAllSelected =
+                    currentExplicitCourses.length > 0 &&
+                    currentExplicitCourses.every((course, idx) => {
+                      const rawCourse = semesterCourses[idx] || course;
+                      const key = rawCourse.code || rawCourse.name;
+                      return (explicitGrades[key] || 'S') === letter;
+                    });
+                  return (
+                    <button
+                      key={letter}
+                      type="button"
+                      aria-pressed={isAllSelected}
+                      onClick={() => setAllGrades(letter)}
+                      className={`rounded-full border px-3 py-1 text-xs transition-all cursor-pointer active:scale-95 ${
+                        isAllSelected
+                          ? 'bg-[#d97757] dark:bg-[#e08564] border-[#d97757] dark:border-[#e08564] text-white font-black shadow-xs'
+                          : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-[#202024] font-bold text-[#172554] dark:text-[#f1f1f3] hover:border-[#d97757] hover:text-[#d97757] dark:hover:border-[#e08564] dark:hover:text-[#e08564] shadow-2xs'
+                      }`}
+                    >
+                      All {letter}
+                    </button>
+                  );
+                })}
                 <button
                   type="button"
                   onClick={() => setExplicitGrades({})}

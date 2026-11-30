@@ -2,7 +2,43 @@ import React, { useState, useRef, useEffect } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { motionVariants } from '../motion';
 import { DynamicScoreBoxes } from './DynamicScoreBoxes';
-import { FileCheck, Pencil, X, ChevronDown, FileText, FlaskConical, Info } from 'lucide-react';
+import { FileCheck, Pencil, X, ChevronDown, FileText, FlaskConical, Info, Target } from 'lucide-react';
+import { GRADE_SCALE } from '../calculatorUtils';
+
+export interface TargetGradeCa2RequirementInput {
+  targetMinScore: number;
+  totalWithoutCa2Test: number;
+  testWeight: number;
+  numericTestMax?: number;
+}
+
+export interface TargetGradeCa2RequirementResult {
+  neededTest: number;
+  isImpossible: boolean;
+  isAlreadySecured: boolean;
+}
+
+/**
+ * Computes the CA 2 test mark required to reach a target overall grade score.
+ */
+export function calculateTargetGradeCa2Requirement({
+  targetMinScore,
+  totalWithoutCa2Test,
+  testWeight,
+  numericTestMax = 50,
+}: TargetGradeCa2RequirementInput): TargetGradeCa2RequirementResult {
+  if (totalWithoutCa2Test >= targetMinScore) {
+    return { neededTest: 0, isImpossible: false, isAlreadySecured: true };
+  }
+  const neededTest = testWeight > 0
+    ? Math.ceil(((targetMinScore - totalWithoutCa2Test) / testWeight) * numericTestMax)
+    : numericTestMax + 1;
+  return {
+    neededTest,
+    isImpossible: neededTest > numericTestMax,
+    isAlreadySecured: false,
+  };
+}
 
 interface ContinuousAssessmentSectionProps {
   number: 1 | 2;
@@ -46,6 +82,8 @@ interface ContinuousAssessmentSectionProps {
   estimatedMarks?: boolean;
   estimatePercentage?: number;
   onUncheckEstimate?: () => void;
+  isSimulatorReady?: boolean;
+  totalWithoutTest?: number;
 }
 
 export const ContinuousAssessmentSection: React.FC<ContinuousAssessmentSectionProps> = ({
@@ -87,6 +125,8 @@ export const ContinuousAssessmentSection: React.FC<ContinuousAssessmentSectionPr
   estimatedMarks = false,
   estimatePercentage = 80,
   onUncheckEstimate,
+  isSimulatorReady = false,
+  totalWithoutTest = 0,
 }) => {
   const hasLab = labWeight > 0;
   const hasActivities = actWeight > 0;
@@ -100,6 +140,7 @@ export const ContinuousAssessmentSection: React.FC<ContinuousAssessmentSectionPr
   // Starts minimized/collapsed when the estimated tick box is ticked
   const [isActivitiesOpen, setIsActivitiesOpen] = useState(false);
   const [isLabOpen, setIsLabOpen] = useState(false);
+  const [isCa2SimulatorOpen, setIsCa2SimulatorOpen] = useState(false);
 
   // When estimated checkbox toggles, ensure dropdowns start in minimized/collapsed state
   useEffect(() => {
@@ -326,7 +367,6 @@ export const ContinuousAssessmentSection: React.FC<ContinuousAssessmentSectionPr
 
   return (
     <motion.section
-      layout
       variants={reduceMotion ? undefined : motionVariants.card}
       initial={reduceMotion ? false : "initial"}
       animate="animate"
@@ -614,6 +654,88 @@ export const ContinuousAssessmentSection: React.FC<ContinuousAssessmentSectionPr
           </motion.div>
         )}
       </AnimatePresence>
+
+      {number === 2 && !isSingleAssessment && testWeight > 0 && (
+        <div className="border-t border-slate-200 dark:border-slate-700 bg-white dark:bg-[#202024] p-3 sm:p-4">
+          <button
+            type="button"
+            onClick={() => setIsCa2SimulatorOpen((open) => !open)}
+            aria-expanded={isCa2SimulatorOpen}
+            className="flex w-full cursor-pointer list-none items-center gap-2 py-1 !bg-transparent bg-transparent border-0 shadow-none focus-visible:outline-2 focus-visible:outline-[#172554] text-left"
+          >
+            <div className="text-[#d97757] shrink-0">
+              <Target className="w-5 h-5" />
+            </div>
+            <h4 className="text-sm font-bold text-[#172554] dark:text-[#f1f1f3]">Target Grade Simulator</h4>
+            <ChevronDown
+              className={`ml-auto h-4 w-4 shrink-0 text-[#3b4d66] dark:text-slate-400 transition-transform duration-300 ease-out ${
+                isCa2SimulatorOpen ? 'rotate-180' : ''
+              }`}
+              aria-hidden="true"
+            />
+          </button>
+
+          <AnimatePresence initial={false}>
+            {isCa2SimulatorOpen && (
+              <motion.div
+                key="ca2-simulator-dropdown"
+                initial={reduceMotion ? false : { height: 0, opacity: 0 }}
+                animate={{ height: 'auto', opacity: 1 }}
+                exit={reduceMotion ? undefined : { height: 0, opacity: 0 }}
+                transition={{ duration: 0.38, ease: [0.22, 1, 0.36, 1] }}
+                className="overflow-hidden"
+              >
+                {!isSimulatorReady ? (
+                  <div className="mt-3 p-4 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#161618] text-center">
+                    <p className="text-xs font-semibold text-slate-600 dark:text-slate-400">
+                      Enter Continuous Assessment 1 and End Semester Examination marks to use the Target Grade Simulator.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="mt-3 rounded-xl border border-[#172554] dark:border-slate-700 divide-y divide-[#172554] dark:divide-slate-700 text-xs font-medium overflow-hidden">
+                    {GRADE_SCALE.filter((g) => g.letter !== 'U').map((g) => {
+                      const { neededTest, isImpossible, isAlreadySecured } = calculateTargetGradeCa2Requirement({
+                        targetMinScore: g.minScore,
+                        totalWithoutCa2Test: totalWithoutTest,
+                        testWeight,
+                        numericTestMax: currentMax,
+                      });
+
+                      return (
+                        <div
+                          key={g.letter}
+                          className="flex items-center justify-between p-2 hover:bg-slate-50 dark:hover:bg-[#2a2a30] transition-colors"
+                        >
+                          <div className="flex items-center gap-2">
+                            <span className="w-8 font-black text-sm text-[#172554] dark:text-[#f1f1f3]">{g.letter}</span>
+                            <span className="text-[#172554] dark:text-slate-300 font-semibold font-numeric tabular-nums">{g.minScore}+ marks</span>
+                          </div>
+
+                          <div className="text-right">
+                            {isAlreadySecured ? (
+                              <span className="text-[#172554] dark:text-[#f1f1f3] font-bold bg-slate-200 dark:bg-slate-700 px-1.5 py-0.5 rounded-md border border-[#172554] dark:border-slate-600 text-[11px]">
+                                Already Secured
+                              </span>
+                            ) : isImpossible ? (
+                              <span className="text-rose-700 dark:text-rose-400 font-bold text-[11px]">
+                                Needs &gt;{currentMax} - Unattainable
+                              </span>
+                            ) : (
+                              <span className="text-[#172554] dark:text-slate-200 font-bold">
+                                Need <span className="underline decoration-2 text-[#1e3a8a] dark:text-[#e08564] font-numeric tabular-nums">{neededTest}</span> / {currentMax} in CA 2
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
+      )}
     </motion.section>
   );
 };
