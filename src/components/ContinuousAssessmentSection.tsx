@@ -156,19 +156,6 @@ export const ContinuousAssessmentSection: React.FC<ContinuousAssessmentSectionPr
   const [maxError, setMaxError] = useState<string | null>(null);
   const editMaxRef = useRef<HTMLDivElement>(null);
 
-  // Close editing on click outside
-  useEffect(() => {
-    if (!isEditingMax) return;
-    const handleClickOutside = (event: MouseEvent) => {
-      if (editMaxRef.current && !editMaxRef.current.contains(event.target as Node)) {
-        setIsEditingMax(false);
-        setMaxError(null);
-      }
-    };
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, [isEditingMax]);
-
   const handleSaveMax = () => {
     const val = parseFloat(tempMax);
     if (isNaN(val) || val <= 0) {
@@ -194,6 +181,31 @@ export const ContinuousAssessmentSection: React.FC<ContinuousAssessmentSectionPr
     setIsEditingMax(false);
     setMaxError(null);
   };
+
+  // Auto-save valid maximum marks and close editing when clicking/tapping outside
+  useEffect(() => {
+    if (!isEditingMax) return;
+    const handleClickOutside = (event: PointerEvent) => {
+      if (editMaxRef.current && !editMaxRef.current.contains(event.target as Node)) {
+        const val = parseFloat(tempMax);
+        if (!isNaN(val) && val > 0) {
+          if (test !== '' && test !== undefined && test !== null) {
+            const scoredVal = typeof test === 'number' ? test : parseFloat(test);
+            if (!isNaN(scoredVal) && scoredVal > val) {
+              onTestChange(val);
+            }
+          }
+          onTestMaxChange(val);
+        } else {
+          setTempMax(String(currentMax));
+        }
+        setIsEditingMax(false);
+        setMaxError(null);
+      }
+    };
+    document.addEventListener('pointerdown', handleClickOutside);
+    return () => document.removeEventListener('pointerdown', handleClickOutside);
+  }, [isEditingMax, tempMax, test, currentMax, onTestChange, onTestMaxChange]);
 
   const renderTestCategory = (wrapperClassName: string, innerClassName: string = "p-3") => (
     <div className={wrapperClassName}>
