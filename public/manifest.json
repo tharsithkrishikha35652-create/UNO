@@ -4,6 +4,7 @@
   "description": "Anna University Academic Marks & Grade Calculator",
   "start_url": "/",
   "display": "standalone",
+  "orientation": "portrait",
   "background_color": "#F7F5F0",
   "theme_color": "#F7F5F0",
   "icons": [

@@ -1,11 +1,13 @@
 package com.calcredit.app;
 
+import android.content.pm.ActivityInfo;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.view.View;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
+import android.webkit.WebSettings;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
@@ -20,6 +22,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
 
         // 1. Enforce true edge-to-edge window fitting across all OEM skins (ColorOS, OneUI, MIUI, etc.)
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
@@ -45,9 +48,13 @@ public class MainActivity extends BridgeActivity {
             insetsController.setAppearanceLightStatusBars(true);
         }
 
-        // 4. Expose synchronous JS interface and enable unrestricted HTML5 video autoplay
+        // 4. Expose synchronous JS interface, disable WebView zoom, and enable unrestricted HTML5 video autoplay
         if (getBridge() != null && getBridge().getWebView() != null) {
-            getBridge().getWebView().getSettings().setMediaPlaybackRequiresUserGesture(false);
+            WebSettings settings = getBridge().getWebView().getSettings();
+            settings.setMediaPlaybackRequiresUserGesture(false);
+            settings.setSupportZoom(false);
+            settings.setBuiltInZoomControls(false);
+            settings.setDisplayZoomControls(false);
             getBridge().getWebView().addJavascriptInterface(new Object() {
                 @JavascriptInterface
                 public int getTopInsetDp() {
