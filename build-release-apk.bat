@@ -6,7 +6,7 @@ echo   CALCREDIT - Debug-Key Signed Release APK Builder
 echo ============================================================
 echo.
 
-set APK_NAME=CalCredit-v1.2.0.apk
+set APK_NAME=CalCredit-v1.2.1.apk
 
 if not defined JAVA_HOME (
     for /d %%J in ("C:\Program Files\Microsoft\jdk-21*") do (

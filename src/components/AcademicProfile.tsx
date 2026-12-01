@@ -576,7 +576,7 @@ const ProfileDrawerBody: React.FC<ProfileDrawerProps> = ({
     '📥 *Download the latest APK here:*',
     '',
     '*Android:*',
-    'https://github.com/project-calcredit/CalCredit-Releases/releases/download/v1.2.0/CalCredit-v1.2.0.apk',
+    'https://github.com/project-calcredit/CalCredit-Releases/releases/download/v1.2.1/CalCredit-v1.2.1.apk',
     '',
     '*iOS:*',
     'https://project-uno-5b7c1.web.app/download',
