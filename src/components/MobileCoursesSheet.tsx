@@ -38,14 +38,11 @@ interface MobileCoursesSheetProps {
 function ProgressIndicator({ progress }: { progress: CourseProgress }) {
   const reduceMotion = useReducedMotion();
   const isComplete = progress === 'Calculated' || progress === 'Marks completed';
-  const isInProgress = progress === 'Marks entered' || progress === 'In progress';
 
   const Icon = isComplete ? CheckCircle2 : PencilLine;
   const iconColor = isComplete
     ? 'text-emerald-700 dark:text-emerald-400'
-    : isInProgress
-      ? 'text-blue-800 dark:text-blue-400'
-      : 'text-slate-500 dark:text-slate-400';
+    : 'text-slate-500 dark:text-slate-400';
 
   return (
     <AnimatePresence mode="wait" initial={false}>

@@ -51,11 +51,7 @@ function ProgressMark({ progress, isSelected }: { progress: CourseProgress; isSe
         ) : (
           <PencilLine
             className={`h-3.5 w-3.5 shrink-0 ${
-              isSelected
-                ? 'text-amber-200'
-                : progress === 'Marks entered' || progress === 'In progress'
-                  ? 'text-blue-800'
-                  : 'text-slate-500'
+              isSelected ? 'text-amber-200' : 'text-slate-500'
             }`}
             aria-label={progress}
           />
