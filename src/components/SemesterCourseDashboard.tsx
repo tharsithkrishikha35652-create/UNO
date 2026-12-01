@@ -152,7 +152,7 @@ export const SemesterCourseDashboard: React.FC<SemesterCourseDashboardProps> = (
                 <div className="min-w-0 flex-1">
                   {course.code && (
                     <span
-                      className={`mb-0.5 block text-[11px] font-bold ${
+                      className={`mb-0.5 block text-xs font-bold ${
                         isSelected ? 'text-black dark:text-white' : 'text-[#111111] dark:text-slate-300'
                       }`}
                     >

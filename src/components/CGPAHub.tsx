@@ -130,6 +130,26 @@ export const CGPAHub: React.FC<CGPAHubProps> = ({ department }) => {
   const [isSemesterMenuOpen, setIsSemesterMenuOpen] = useState(false);
   const uhvHelpRef = useRef<HTMLDivElement>(null);
   const semesterMenuRef = useRef<HTMLDivElement>(null);
+  const semesterTriggerRef = useRef<HTMLButtonElement>(null);
+  const semesterListRef = useRef<HTMLDivElement>(null);
+  const wasSemesterMenuOpenRef = useRef(false);
+
+  useEffect(() => {
+    const key = department || 'CSE';
+    if (!cachedSemesterInputsByDept[key]) {
+      cachedSemesterInputsByDept[key] = getInitialSemesterInputs();
+    }
+    setSemesterInputs(cachedSemesterInputsByDept[key]);
+  }, [department]);
+
+  useEffect(() => {
+    if (wasSemesterMenuOpenRef.current && !isSemesterMenuOpen) {
+      if (semesterListRef.current?.contains(document.activeElement)) {
+        semesterTriggerRef.current?.focus();
+      }
+    }
+    wasSemesterMenuOpenRef.current = isSemesterMenuOpen;
+  }, [isSemesterMenuOpen]);
 
   useEffect(() => {
     if (!showUhvHelp && !isSemesterMenuOpen) return;
@@ -259,11 +279,12 @@ export const CGPAHub: React.FC<CGPAHubProps> = ({ department }) => {
         aria-label="CGPA inputs"
       >
         <div className="block max-w-sm w-full">
-          <span className="mb-1.5 block text-xs font-bold uppercase tracking-wide text-[#172554]">
+          <span className="mb-1.5 block text-xs font-bold uppercase tracking-wide text-[#172554] dark:text-[#f1f1f3]">
             Calculate through semester
           </span>
           <div ref={semesterMenuRef} className="relative">
             <button
+              ref={semesterTriggerRef}
               type="button"
               aria-label="Calculate through semester"
               aria-haspopup="listbox"
@@ -290,6 +311,7 @@ export const CGPAHub: React.FC<CGPAHubProps> = ({ department }) => {
             <AnimatePresence>
               {isSemesterMenuOpen && (
                 <motion.div
+                  ref={semesterListRef}
                   key="cgpa-semester-dropdown"
                   initial={reduceMotion ? false : { opacity: 0, y: -10, scale: 0.94 }}
                   animate={{ opacity: 1, y: 0, scale: 1 }}

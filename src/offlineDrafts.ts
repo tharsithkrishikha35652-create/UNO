@@ -44,13 +44,23 @@ export function readOfflineDraft(uid: string): OfflineWorkspaceDraft | null {
     if (
       draft.version !== DRAFT_VERSION ||
       draft.uid !== uid ||
+      typeof draft.updatedAt !== 'number' ||
+      !Number.isFinite(draft.updatedAt) ||
       !Array.isArray(draft.subjects) ||
+      !draft.subjects.every(
+        (s) => Boolean(s) && typeof s === 'object' && typeof s.id === 'string' && typeof s.name === 'string'
+      ) ||
       !Array.isArray(draft.pendingSubjectIds) ||
+      !draft.pendingSubjectIds.every((id) => typeof id === 'string') ||
       !Array.isArray(draft.deletedSubjectIds) ||
+      !draft.deletedSubjectIds.every((id) => typeof id === 'string') ||
       !draft.calculatedSignatures ||
       typeof draft.calculatedSignatures !== 'object' ||
       !draft.pendingGrades ||
-      typeof draft.pendingGrades !== 'object'
+      typeof draft.pendingGrades !== 'object' ||
+      !draft.preferences ||
+      typeof draft.preferences !== 'object' ||
+      !Array.isArray(draft.gpaHistory)
     ) return null;
     return draft as OfflineWorkspaceDraft;
   } catch {

@@ -228,6 +228,8 @@ export default function CalCreditLogo({
       alt=""
       aria-hidden="true"
       draggable={false}
+      decoding="async"
+      fetchPriority="high"
       className={`brand-sheet-logo__image shrink-0 ${variantClass}`}
     />
   );
@@ -253,7 +255,7 @@ export default function CalCreditLogo({
               {renderAsset(darkAsset, 'brand-sheet-logo__auto-dark')}
             </>
       )}
-      {!hasMark && hasWordmark && (
+      {!compact && hasWordmark && (
         <svg
           height={wordHeight}
           width={wordHeight * WORD_ASPECT}

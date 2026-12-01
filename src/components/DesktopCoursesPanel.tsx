@@ -140,16 +140,16 @@ export const DesktopCoursesPanel: React.FC<DesktopCoursesPanelProps> = ({
           </button>
         </div>
 
-        <AnimatePresence initial={false}>
-          {expanded && (
-            <motion.div
-              key={`desktop-elective-dropdown-${slot}`}
-              initial={reduceMotion ? false : { height: 0, opacity: 0 }}
-              animate={{ height: 'auto', opacity: 1 }}
-              exit={reduceMotion ? undefined : { height: 0, opacity: 0 }}
-              transition={{ duration: 0.36, ease: [0.22, 1, 0.36, 1] }}
-              className="overflow-hidden border-t border-slate-200"
-            >
+            <AnimatePresence initial={false}>
+              {expanded && (
+                <motion.div
+                  key={`desktop-elective-dropdown-${slot}`}
+                  initial={reduceMotion ? false : { height: 0, opacity: 0 }}
+                  animate={{ height: 'auto', opacity: 1 }}
+                  exit={reduceMotion ? undefined : { height: 0, opacity: 0 }}
+                  transition={{ duration: 0.36, ease: [0.22, 1, 0.36, 1] }}
+                  className="overflow-hidden border-t border-slate-200"
+                >
               <div className="p-4 pt-3">
             {/* Elective Search Input */}
             <div className="mb-3">

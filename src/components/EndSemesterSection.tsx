@@ -219,11 +219,21 @@ export const EndSemesterSection: React.FC<EndSemesterSectionProps> = ({
   const theoryMinEsePass = eseTheoryWeight > 0 ? Math.ceil(0.45 * numericEseMax) : 0;
   const isTheoryEseBelowPass = hasEnteredEse && Number(ese) < theoryMinEsePass;
 
+  const exactEseTheoryPoints =
+    eseTheoryWeight > 0 && hasEnteredEse
+      ? (Math.min(numericEseMax, Math.max(0, Number(ese))) / numericEseMax) * eseTheoryWeight
+      : eseTheoryPoints;
+  const exactEseLabPoints =
+    eseLabWeight > 0 && hasEnteredLabMark
+      ? (Math.min(numericLabMax, Math.max(0, numericLab)) / numericLabMax) * eseLabWeight
+      : eseLabPoints;
+  const exactEsePoints = exactEseTheoryPoints + exactEseLabPoints;
+
   const minTotalEse = 0.45 * eseWeight;
   const minLabPass = Math.ceil(0.45 * numericLabMax);
   const allRequiredEseEntered = (!hasTheory || hasEnteredEse) && (!hasLab || hasEnteredLabMark);
   const isSplitEseBelowPass =
-    (isSplit && allRequiredEseEntered && esePoints < minTotalEse) ||
+    (isSplit && allRequiredEseEntered && exactEsePoints < minTotalEse - 1e-9) ||
     (isPracticalOnly && hasEnteredLabMark && Number(eseLab) < minLabPass);
 
   const reduceMotion = useReducedMotion();
@@ -443,10 +453,10 @@ export const EndSemesterSection: React.FC<EndSemesterSectionProps> = ({
                             if (hasTheory) {
                               const gradeNeededTotalEse = Math.max(0, g.minScore - internalTotal);
                               const neededTotalEse = Math.max(gradeNeededTotalEse, minTotalEse);
-                              const neededTheoryPoints = Math.max(0, neededTotalEse - eseLabPoints);
+                              const neededTheoryPoints = Math.max(0, neededTotalEse - exactEseLabPoints);
                               const neededTheoryMark = Math.ceil((neededTheoryPoints / eseTheoryWeight) * numericEseMax);
                               const isImpossible = neededTheoryMark > numericEseMax;
-                              const isAlreadySecured = eseTheoryWeight <= 0 && internalTotal + eseLabPoints >= g.minScore && eseLabPoints >= minTotalEse;
+                              const isAlreadySecured = eseTheoryWeight <= 0 && internalTotal + exactEseLabPoints >= g.minScore && exactEseLabPoints >= minTotalEse - 1e-9;
 
                               return (
                                 <div
@@ -476,9 +486,11 @@ export const EndSemesterSection: React.FC<EndSemesterSectionProps> = ({
                                 </div>
                               );
                             } else {
-                              const isAlreadySecured = internalTotal >= g.minScore;
-                              const neededLabPoints = Math.max(0, g.minScore - internalTotal);
-                              const neededLabMark = Math.ceil((neededLabPoints / eseLabWeight) * numericLabMax);
+                              const gradeNeededLabPoints = Math.max(0, g.minScore - internalTotal);
+                              const minLabPassPoints = eseLabWeight > 0 ? 0.45 * eseLabWeight : 0;
+                              const neededLabPoints = Math.max(gradeNeededLabPoints, minLabPassPoints);
+                              const neededLabMark = eseLabWeight > 0 ? Math.ceil((neededLabPoints / eseLabWeight) * numericLabMax) : 0;
+                              const isAlreadySecured = eseLabWeight <= 0 && internalTotal >= g.minScore;
                               const isImpossible = neededLabMark > numericLabMax;
 
                               return (

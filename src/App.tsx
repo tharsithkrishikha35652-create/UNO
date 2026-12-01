@@ -59,7 +59,9 @@ const MobileCoursesSheet = React.lazy(() =>
 );
 import { MobileSwipeNavigator } from "./components/MobileSwipeNavigator";
 import { acknowledgeInteraction, acknowledgeSelection, acknowledgeCompletion } from "./haptics";
-import { DesktopCoursesPanel } from "./components/DesktopCoursesPanel";
+const DesktopCoursesPanel = React.lazy(() =>
+  import("./components/DesktopCoursesPanel").then((m) => ({ default: m.DesktopCoursesPanel }))
+);
 import {
   AcademicProfileFormValues,
   AcademicSetupScreen,
@@ -77,14 +79,19 @@ const CGPAHub = React.lazy(() =>
   import("./components/CGPAHub").then((m) => ({ default: m.CGPAHub }))
 );
 import { GPA_COURSES, getGpaCourses, getAllGpaCourses } from "./gpaCourses";
-import { AuthScreen, GOOGLE_REDIRECT_PENDING_KEY } from "./components/AuthScreen";
+const GOOGLE_REDIRECT_PENDING_KEY = "calcredit_google_redirect_pending";
+const AuthScreen = React.lazy(() =>
+  import("./components/AuthScreen").then((m) => ({ default: m.AuthScreen }))
+);
 const FeedbackHub = React.lazy(() =>
   import("./components/FeedbackHub").then((m) => ({ default: m.FeedbackHub }))
 );
 const CreditsScreen = React.lazy(() =>
   import("./components/CreditsScreen").then((m) => ({ default: m.CreditsScreen }))
 );
-import { ForceUpdateScreen } from "./components/ForceUpdateScreen";
+const ForceUpdateScreen = React.lazy(() =>
+  import("./components/ForceUpdateScreen").then((m) => ({ default: m.ForceUpdateScreen }))
+);
 import {
   CURRENT_APP_VERSION,
   fetchAppVersionConfig,
@@ -870,11 +877,13 @@ export default function App() {
 
   if (isOutdated || isMaintenance) {
     return (
-      <ForceUpdateScreen
-        currentVersion={CURRENT_APP_VERSION}
-        config={versionConfig!}
-        onRetry={checkVersion}
-      />
+      <React.Suspense fallback={null}>
+        <ForceUpdateScreen
+          currentVersion={CURRENT_APP_VERSION}
+          config={versionConfig!}
+          onRetry={checkVersion}
+        />
+      </React.Suspense>
     );
   }
 
@@ -896,17 +905,19 @@ export default function App() {
     );
   } else if (!firebaseConfigReady || !auth) {
     content = (
-      <AuthScreen
-        configurationError={
-          firebaseValidationError
-            ? `Configuration error: ${firebaseValidationError}. Sign-in is unavailable.`
-            : "Firebase is not configured. Account sign-in is unavailable."
-        }
-        forceGoogleAccountSelection={forceGoogleAccountSelection}
-        onContinueAsGuest={handleContinueAsGuest}
-        theme={theme}
-        onToggleTheme={toggleTheme}
-      />
+      <React.Suspense fallback={<WorkspaceLoading message="Loading sign-in…" />}>
+        <AuthScreen
+          configurationError={
+            firebaseValidationError
+              ? `Configuration error: ${firebaseValidationError}. Sign-in is unavailable.`
+              : "Firebase is not configured. Account sign-in is unavailable."
+          }
+          forceGoogleAccountSelection={forceGoogleAccountSelection}
+          onContinueAsGuest={handleContinueAsGuest}
+          theme={theme}
+          onToggleTheme={toggleTheme}
+        />
+      </React.Suspense>
     );
   } else if (!authResolved) {
     content = <WorkspaceLoading message="Checking your sign-in…" />;
@@ -1069,12 +1080,14 @@ export default function App() {
     );
   } else if (!user) {
     content = (
-      <AuthScreen
-        forceGoogleAccountSelection={forceGoogleAccountSelection}
-        onContinueAsGuest={handleContinueAsGuest}
-        theme={theme}
-        onToggleTheme={toggleTheme}
-      />
+      <React.Suspense fallback={<WorkspaceLoading message="Loading sign-in…" />}>
+        <AuthScreen
+          forceGoogleAccountSelection={forceGoogleAccountSelection}
+          onContinueAsGuest={handleContinueAsGuest}
+          theme={theme}
+          onToggleTheme={toggleTheme}
+        />
+      </React.Suspense>
     );
   } else {
     content = (
@@ -1394,9 +1407,12 @@ function AuthenticatedApp({
     "idle" | "calculating" | "saving" | "success" | "error"
   >("idle");
   const persistedSubjectsRef = useRef<Map<string, string>>(new Map());
+  const subjectsRef = useRef<SubjectData[]>(subjects);
+  subjectsRef.current = subjects;
   const persistQueueRef = useRef<Promise<void>>(Promise.resolve());
   const preferencesQueueRef = useRef<Promise<void>>(Promise.resolve());
   const preferencesSignatureRef = useRef("");
+  const preferencesSyncFailedRef = useRef(false);
   const semesterMenuRef = useRef<HTMLDivElement>(null);
   const latestPreferencesRef = useRef({
     currentSubjectId,
@@ -1653,25 +1669,40 @@ function AuthenticatedApp({
               draft.deletedSubjectIds
             );
             const latestById = new Map(snapshot.map((subject) => [subject.id, subject]));
+            const liveById = new Map(subjectsRef.current.map((subject) => [subject.id, subject]));
             for (const [subjectId, record] of Object.entries(draft.pendingGrades)) {
               const savedSubject = latestById.get(subjectId);
+              const liveSubject = liveById.get(subjectId);
               if (!savedSubject || JSON.stringify(savedSubject) !== record.inputSignature) {
-                const pendingGrades: Record<string, PendingGradeRecord> = { ...draft.pendingGrades };
-                delete pendingGrades[subjectId];
-                draft = { ...draft, pendingGrades };
+                // Only drop a pending grade if the latest live subject also no longer matches its signature.
+                if (!liveSubject || JSON.stringify(liveSubject) !== record.inputSignature) {
+                  const pendingGrades: Record<string, PendingGradeRecord> = { ...draft.pendingGrades };
+                  delete pendingGrades[subjectId];
+                  draft = { ...draft, pendingGrades };
+                }
                 continue;
               }
               await saveCalculatedGrade(user.uid, savedSubject, record);
-              const pendingGrades: Record<string, PendingGradeRecord> = { ...draft.pendingGrades };
-              delete pendingGrades[subjectId];
-              draft = { ...draft, pendingGrades };
-              writeOfflineDraft(draft);
+              const freshDraft = readOfflineDraft(user.uid);
+              if (freshDraft) {
+                const pendingGrades: Record<string, PendingGradeRecord> = { ...freshDraft.pendingGrades };
+                if (pendingGrades[subjectId]?.inputSignature === record.inputSignature) {
+                  delete pendingGrades[subjectId];
+                }
+                draft = { ...freshDraft, pendingGrades };
+                writeOfflineDraft(draft);
+              }
             }
             writeOfflineDraft(draft);
-            if (!draft.pendingSubjectIds.length && !draft.deletedSubjectIds.length && !Object.keys(draft.pendingGrades).length) {
+            if (
+              !draft.pendingSubjectIds.length &&
+              !draft.deletedSubjectIds.length &&
+              !Object.keys(draft.pendingGrades).length &&
+              !preferencesSyncFailedRef.current
+            ) {
               showToastError("");
             }
-          } else {
+          } else if (!preferencesSyncFailedRef.current) {
             showToastError("");
           }
         })
@@ -1708,12 +1739,23 @@ function AuthenticatedApp({
           )
             return;
           await saveUserPreferences(user.uid, preferences);
+          preferencesSyncFailedRef.current = false;
           if (signature === JSON.stringify(latestPreferencesRef.current)) {
             preferencesSignatureRef.current = signature;
+          }
+          const latestDraft = readOfflineDraft(user.uid);
+          if (
+            !latestDraft ||
+            (!latestDraft.pendingSubjectIds.length &&
+              !latestDraft.deletedSubjectIds.length &&
+              !Object.keys(latestDraft.pendingGrades).length)
+          ) {
+            showToastError("");
           }
         })
         .catch((error: unknown) => {
           console.error("Unable to save account preferences:", error);
+          preferencesSyncFailedRef.current = true;
           showToastError("Your latest preferences could not be saved.", true);
         });
     }, 350);
@@ -1727,6 +1769,7 @@ function AuthenticatedApp({
     user?.uid,
     dataLoading,
     dataError,
+    syncAttempt,
   ]);
 
   useEffect(() => {
@@ -1912,7 +1955,16 @@ function AuthenticatedApp({
       prev.map((s) => {
         if (s.id !== currentSubject.id) return s;
 
-        const updated = { ...s, ...updates };
+        const updated = {
+          ...s,
+          ...updates,
+          ...(updates.markMaxima ? { markMaxima: { ...s.markMaxima, ...updates.markMaxima } } : {}),
+          ...(updates.miniProjectMarks ? { miniProjectMarks: { ...s.miniProjectMarks, ...updates.miniProjectMarks } } : {}),
+          ...(updates.internshipTrainingMarks
+            ? { internshipTrainingMarks: { ...s.internshipTrainingMarks, ...updates.internshipTrainingMarks } }
+            : {}),
+          ...(updates.projectWorkMarks ? { projectWorkMarks: { ...s.projectWorkMarks, ...updates.projectWorkMarks } } : {}),
+        };
 
         // Preserve existing scores and default newly added entries to 8 when estimates are off.
         if (updates.act1No !== undefined) {
@@ -1988,16 +2040,27 @@ function AuthenticatedApp({
     fallback = 100
   ) => {
     const nextMax = Math.max(1, Number(value) || fallback);
-    const currentScore = scoreField ? currentSubject[scoreField] : undefined;
-    updateCurrentSubject({
-      markMaxima: {
-        ...currentSubject.markMaxima,
-        [key]: value,
-      },
-      ...(scoreField && currentScore !== '' && currentScore !== undefined
-        ? { [scoreField]: Math.min(nextMax, Math.max(0, Number(currentScore) || 0)) }
-        : {}),
-    });
+    if (undoToast) {
+      setUndoToast(null);
+      if (undoTimeoutRef.current) window.clearTimeout(undoTimeoutRef.current);
+    }
+    calculationRevisionRef.current += 1;
+    setSubjects((prev) =>
+      prev.map((s) => {
+        if (s.id !== currentSubject.id) return s;
+        const currentScore = scoreField ? s[scoreField] : undefined;
+        return {
+          ...s,
+          markMaxima: {
+            ...s.markMaxima,
+            [key]: value,
+          },
+          ...(scoreField && currentScore !== "" && currentScore !== undefined
+            ? { [scoreField]: Math.min(nextMax, Math.max(0, Number(currentScore) || 0)) }
+            : {}),
+        };
+      })
+    );
   };
 
   const updateEstimateSettings = (
@@ -2086,9 +2149,19 @@ function AuthenticatedApp({
         hasChanges = true;
       }
 
-      const nextSubjects = hasChanges
-        ? previous.map((s) => (s.id === existing.id ? updatedSubject : s))
-        : previous;
+      let nextSubjects = previous;
+      if (course.electiveSlot && course.semester) {
+        nextSubjects = previous.filter((s) => {
+          if (s.id === existing.id) return true;
+          const sPreset = findPresetForSubject(s, department);
+          const sSlot = s.electiveSlot || sPreset?.electiveSlot;
+          const sSem = s.semester ?? sPreset?.semester;
+          return !(sSlot === course.electiveSlot && sSem === course.semester);
+        });
+      }
+      if (hasChanges) {
+        nextSubjects = nextSubjects.map((s) => (s.id === existing.id ? updatedSubject : s));
+      }
 
       return { nextSubjects, targetSubjectId };
     }
@@ -2138,18 +2211,22 @@ function AuthenticatedApp({
     const result = applyPresetCourseToSubjects(subjects, course, currentDepartment);
     const targetSubjectId = result.targetSubjectId;
 
-    setSubjects(result.nextSubjects);
-    setCurrentSubjectId(targetSubjectId);
-    setSelectedSemester(course.semester);
-    setActiveTab("calculator");
-    setIsDesktopCoursesOpen(false);
-    setIsMobileCoursesOpen(false);
-    setShowFeedbackHub(false);
-    setIsEditorOpen(true);
-    setIsDialogOpen(false);
-    window.scrollTo({ top: 0, left: 0, behavior: "instant" });
-    document.documentElement.scrollTop = 0;
-    document.body.scrollTop = 0;
+    React.startTransition(() => {
+      setSubjects(result.nextSubjects);
+      setCurrentSubjectId(targetSubjectId);
+      setSelectedSemester(course.semester);
+      setActiveTab("calculator");
+      setIsDesktopCoursesOpen(false);
+      setIsMobileCoursesOpen(false);
+      setShowFeedbackHub(false);
+      setIsEditorOpen(true);
+      setIsDialogOpen(false);
+    });
+    window.requestAnimationFrame(() => {
+      window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+      document.documentElement.scrollTop = 0;
+      document.body.scrollTop = 0;
+    });
   };
 
   const handleAssignElectiveCourse = (course: PresetCourse) => {
@@ -3358,20 +3435,22 @@ function AuthenticatedApp({
 
                 {activeScreenKey === "courses" && (
                   <div className="hidden md:block">
-                    <DesktopCoursesPanel
-                      semester={selectedSemester}
-                      courses={semesterCourseRows}
-                      electiveSlots={semesterElectiveRows}
-                      electiveOptions={mobileElectiveOptions}
-                      selectedSubjectId={isEditorOpen ? currentSubjectId : ""}
-                      allCoursesCalculated={allSemesterCoursesCalculated}
-                      onSelectCourse={handleOpenPresetCourse}
-                      onAssignElective={handleAssignElectiveCourse}
-                      onCalculateGpa={() => {
-                        setIsDesktopCoursesOpen(false);
-                        setActiveTab("gpa");
-                      }}
-                    />
+                    <React.Suspense fallback={null}>
+                      <DesktopCoursesPanel
+                        semester={selectedSemester}
+                        courses={semesterCourseRows}
+                        electiveSlots={semesterElectiveRows}
+                        electiveOptions={mobileElectiveOptions}
+                        selectedSubjectId={isEditorOpen ? currentSubjectId : ""}
+                        allCoursesCalculated={allSemesterCoursesCalculated}
+                        onSelectCourse={handleOpenPresetCourse}
+                        onAssignElective={handleAssignElectiveCourse}
+                        onCalculateGpa={() => {
+                          setIsDesktopCoursesOpen(false);
+                          setActiveTab("gpa");
+                        }}
+                      />
+                    </React.Suspense>
                   </div>
                 )}
 
@@ -3439,8 +3518,8 @@ function AuthenticatedApp({
                           </label>
                         )}
 
-                        <div className="relative mb-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-slate-300 bg-white px-3 py-2.5">
-                          <div id="tour-estimated-lab-checkbox" data-tour="estimated-lab-checkbox" className="inline-flex items-center gap-1.5">
+                        <div id="tour-estimated-lab-checkbox" data-tour="estimated-lab-checkbox" className="relative mb-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-slate-300 bg-white px-3 py-2.5">
+                          <div className="inline-flex items-center gap-1.5">
                             <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#172554] cursor-pointer">
                               <input
                                 type="checkbox"
@@ -3897,7 +3976,11 @@ function AuthenticatedApp({
                             calculationState={calculationState}
                             hasCalculated={hasCalculatedCurrentSubject}
                             guestMode={guestMode}
-                            savePending={Boolean(user && saveError && saveErrorCanRetrySync)}
+                            savePending={Boolean(
+        user &&
+        (persistedSubjectsRef.current.get(currentSubject.id) !== JSON.stringify(currentSubject) ||
+          Boolean(readOfflineDraft(user.uid)?.pendingGrades?.[currentSubject.id]))
+      )}
                             onMarksChange={(projectWorkMarks) =>
                               updateCurrentSubject({ projectWorkMarks })
                             }
@@ -4101,6 +4184,13 @@ function AuthenticatedApp({
                                   currentSubject,
                                   currentSubjectUsesEstimates
                                 )}
+                                isCa2BlockedByEse={
+                                  breakdown.eseTheoryWeight > 0 &&
+                                  breakdown.eseLabWeight <= 0 &&
+                                  currentSubject.ese !== "" &&
+                                  Number(currentSubject.ese) <
+                                    0.45 * (Number(currentSubject.markMaxima?.eseTheory) || 100) - 1e-9
+                                }
                                 totalWithoutTest={
                                   breakdown.total - breakdown.test2_p
                                 }
@@ -4114,7 +4204,11 @@ function AuthenticatedApp({
                                 onCalculate={() => void handleCalculateMarks()}
                                 calculationState={calculationState}
                                 hasCalculated={hasCalculatedCurrentSubject}
-                                savePending={Boolean(user && saveError && saveErrorCanRetrySync)}
+                                savePending={Boolean(
+        user &&
+        (persistedSubjectsRef.current.get(currentSubject.id) !== JSON.stringify(currentSubject) ||
+          Boolean(readOfflineDraft(user.uid)?.pendingGrades?.[currentSubject.id]))
+      )}
                                 guestMode={guestMode}
                                 ese={currentSubject.ese}
                                 onEseChange={(val) =>
@@ -4208,7 +4302,9 @@ function AuthenticatedApp({
                                 ? "Calculating result…"
                                 : calculationState === "saving"
                                 ? "Saving result to your account…"
-                                : saveError && saveErrorCanRetrySync
+                                : user &&
+                                  (persistedSubjectsRef.current.get(currentSubject.id) !== JSON.stringify(currentSubject) ||
+                                    Boolean(readOfflineDraft(user.uid)?.pendingGrades?.[currentSubject.id]))
                                 ? "Grade calculated; waiting to sync your account."
                                 : guestMode
                                 ? "Result calculated for this temporary session only."
@@ -4345,7 +4441,7 @@ function AuthenticatedApp({
 
                 {activeScreenKey === "cgpa" && (
                   <React.Suspense fallback={null}>
-                    <CGPAHub department={currentDepartment} />
+                    <CGPAHub key={currentDepartment} department={currentDepartment} />
                   </React.Suspense>
                 )}
               </motion.div>

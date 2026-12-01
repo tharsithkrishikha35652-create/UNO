@@ -319,8 +319,12 @@ export function calculateMarks(data: SubjectData): CalculationBreakdown {
 
   const courseType = getCourseType(data);
   const weights = getCourseWeights(courseType);
-  const configuredMax = (key: string, fallback: number): number =>
-    Math.max(1, parseNum(data.markMaxima?.[key]) || fallback);
+  const configuredMax = (key: string, fallback: number): number => {
+    const raw = data.markMaxima?.[key];
+    if (raw === '' || raw === undefined || raw === null) return fallback;
+    const n = Number(raw);
+    return Number.isFinite(n) && n > 0 ? Math.max(1, n) : fallback;
+  };
 
   if (courseType === 'mini-project' || courseType === 'internship-training') {
     const componentDefinitions = courseType === 'mini-project'

@@ -211,7 +211,8 @@ const MobileCoursesSheetBody: React.FC<MobileCoursesSheetProps> = ({
           if (currentScrollTop <= 0 || startScrollTop <= 0) {
             isDragging = true;
             didDragRef.current = true;
-            touchStartY = touch.clientY - 20;
+            touchStartY = touch.clientY;
+            touchStartTime = Date.now();
           } else {
             return;
           }
@@ -561,12 +562,10 @@ const MobileCoursesSheetBody: React.FC<MobileCoursesSheetProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 md:hidden" data-no-swipe>
-      <motion.button
-        type="button"
-        tabIndex={-1}
-        aria-label="Close courses"
+      <motion.div
+        aria-hidden="true"
         onClick={onClose}
-        className="absolute inset-0 h-full w-full bg-transparent border-0 p-0 cursor-pointer"
+        className="absolute inset-0 h-full w-full cursor-pointer"
         variants={reduceMotion ? undefined : motionVariants.backdrop}
         initial={reduceMotion ? { opacity: 1 } : 'initial'}
         animate="animate"
@@ -576,7 +575,7 @@ const MobileCoursesSheetBody: React.FC<MobileCoursesSheetProps> = ({
           className="h-full w-full bg-slate-950/60"
           style={{ opacity: backdropDragOpacity }}
         />
-      </motion.button>
+      </motion.div>
 
       {/* Slide-in and slide-out wrapper */}
       <motion.div

@@ -31,15 +31,16 @@ export type TourStep =
   | 'welcome'
   | 'profile_icon'          // Step 1 of 11
   | 'edit_profile'          // Step 2 of 11
-  | 'feedback_drawer'       // Step 3 of 11
-  | 'refer_friend'          // Step 4 of 11
+  | 'refer_friend'          // Step 3 of 11
+  | 'feedback_drawer'       // Step 4 of 11
   | 'feedback_screen'       // Step 5 of 11
   | 'semester_selector'     // Step 6 of 11
   | 'estimated_lab'         // Step 7 of 11
   | 'marks_entry'           // Step 8 of 11
-  | 'change_total_marks'    // Step 9 of 11 (2 beats)
-  | 'target_simulator'      // Step 10 of 11
-  | 'grades_of_choice'      // Step 11 of 11
+  | 'change_total_marks'    // Step 9 of 12 (2 beats)
+  | 'ca2_target_simulator'  // Step 10 of 12
+  | 'target_simulator'      // Step 11 of 12
+  | 'grades_of_choice'      // Step 12 of 12
   | 'finish';
 
 interface TargetRect {
@@ -56,7 +57,7 @@ interface CardPosition {
   arrowX: number;
 }
 
-const TOTAL_STEPS = 11;
+const TOTAL_STEPS = 12;
 
 // Brand colors from official CalCredit logo
 // Light theme: stroke="#E23B22"
@@ -408,6 +409,8 @@ export const FirstTimeTour: React.FC<FirstTimeTourProps> = ({
             return '#tour-test-max-pencil-1, [data-tour="test-max-pencil"]';
           }
           return '#tour-test-max-input-1, [data-tour="test-max-input"], #tour-test-max-editor-1, [data-tour="test-max-editor"]';
+        case 'ca2_target_simulator':
+          return '#tour-ca2-target-grade-simulator, [data-tour="ca2-target-grade-simulator"]';
         case 'target_simulator':
           return '#tour-target-grade-simulator-text, [data-tour="target-grade-simulator-text"], #tour-target-grade-simulator h4, #tour-target-grade-simulator';
         case 'grades_of_choice':
@@ -511,12 +514,17 @@ export const FirstTimeTour: React.FC<FirstTimeTourProps> = ({
             const needsScroll = !isHeader && !inViewport;
 
             if (needsScroll) {
+              if (document.activeElement instanceof HTMLElement) {
+                document.activeElement.blur();
+              }
               safeScrollIntoView(element, {
                 block: 'center',
                 behavior: reduceMotion ? 'auto' : 'smooth',
               });
 
+              const initialScrollParent = findScrollableAncestor(element);
               let prevTop = Math.round(curRect.top);
+              let prevScroll = initialScrollParent ? initialScrollParent.scrollTop : window.scrollY;
               let stableChecks = 0;
               const waitForScrollSettle = (checks = 0) => {
                 if (currentStepRef.current !== step) return;
@@ -530,6 +538,7 @@ export const FirstTimeTour: React.FC<FirstTimeTourProps> = ({
                 const r = settledEl.getBoundingClientRect();
                 const curTop = Math.round(r.top);
                 const sParent = findScrollableAncestor(settledEl);
+                const scrollPos = sParent ? sParent.scrollTop : window.scrollY;
                 const sRect = sParent ? sParent.getBoundingClientRect() : null;
                 const vTop = Math.max(12, sRect ? sRect.top + 12 : 12);
                 const vBottom = Math.min(
@@ -537,21 +546,22 @@ export const FirstTimeTour: React.FC<FirstTimeTourProps> = ({
                   sRect ? sRect.bottom - 12 : (window.innerHeight || 800) - 12
                 );
                 const nowInView = curTop >= vTop && r.bottom <= vBottom;
-                if (Math.abs(curTop - prevTop) <= 1 && nowInView) {
+                if (curTop === prevTop && Math.abs(scrollPos - prevScroll) < 1 && nowInView) {
                   stableChecks += 1;
                 } else {
                   stableChecks = 0;
                 }
                 prevTop = curTop;
+                prevScroll = scrollPos;
 
                 if (stableChecks >= 2 || checks >= 16) {
                   applyTargetMeasurement(settledEl, selector, step);
                 } else {
-                  pollTimerRef.current = window.setTimeout(() => waitForScrollSettle(checks + 1), 60);
+                  pollTimerRef.current = window.setTimeout(() => waitForScrollSettle(checks + 1), 80);
                 }
               };
 
-              pollTimerRef.current = window.setTimeout(() => waitForScrollSettle(0), reduceMotion ? 60 : 120);
+              pollTimerRef.current = window.setTimeout(() => waitForScrollSettle(0), reduceMotion ? 60 : 240);
               return;
             }
 
@@ -642,6 +652,13 @@ export const FirstTimeTour: React.FC<FirstTimeTourProps> = ({
           setTotalMarksBeat(1);
           break;
 
+        case 'ca2_target_simulator':
+          closeMaxEditor();
+          closeFeedbackHub();
+          closeProfile();
+          openCourseCalculator();
+          break;
+
         case 'target_simulator':
           closeMaxEditor();
           closeFeedbackHub();
@@ -718,12 +735,14 @@ export const FirstTimeTour: React.FC<FirstTimeTourProps> = ({
 
   // Hand-drawn organic SVG pen paths matching CalCredit logo
   // Clamped inside visible viewport so strokes are never cut off by screen edges
+  const ringPadX = currentStep === 'estimated_lab' ? 12 : 8;
+  const ringPadY = currentStep === 'estimated_lab' ? 12 : 8;
   const circlePath = targetRect
     ? (() => {
-        const minX = Math.max(3, targetRect.x - 7);
-        const maxX = Math.min(vw - 3, targetRect.x + targetRect.width + 7);
-        const minY = Math.max(3, targetRect.y - 7);
-        const maxY = Math.min(vh - 3, targetRect.y + targetRect.height + 7);
+        const minX = Math.max(3, targetRect.x - ringPadX);
+        const maxX = Math.min(vw - 3, targetRect.x + targetRect.width + ringPadX);
+        const minY = Math.max(3, targetRect.y - ringPadY);
+        const maxY = Math.min(vh - 3, targetRect.y + targetRect.height + ringPadY);
 
         const startX = Math.max(3, targetRect.x + targetRect.width * 0.1);
         const startY = Math.max(3, targetRect.y + targetRect.height * 0.15);
@@ -762,16 +781,16 @@ export const FirstTimeTour: React.FC<FirstTimeTourProps> = ({
       case 'profile_icon':
         return { stepNumber: 1, title: 'Your profile lives here.', onNext: () => handleStepNext('edit_profile') };
       case 'edit_profile':
-        return { stepNumber: 2, title: 'Edit your profile. Keep your details up to date.', onNext: () => handleStepNext('feedback_drawer') };
-      case 'feedback_drawer':
-        return { stepNumber: 3, title: 'Feedback is here.', onNext: () => handleStepNext('refer_friend') };
+        return { stepNumber: 2, title: 'Edit your profile. Keep your details up to date.', onNext: () => handleStepNext('refer_friend') };
       case 'refer_friend':
         return {
-          stepNumber: 4,
+          stepNumber: 3,
           title: 'Share CalCredit with classmates.',
           subtitle: 'Copy the invite message or share directly on WhatsApp and Instagram.',
-          onNext: () => handleStepNext('feedback_screen'),
+          onNext: () => handleStepNext('feedback_drawer'),
         };
+      case 'feedback_drawer':
+        return { stepNumber: 4, title: 'Feedback is here.', onNext: () => handleStepNext('feedback_screen') };
       case 'feedback_screen':
         return { stepNumber: 5, title: 'Tell us what to improve or report a problem.', onNext: () => handleStepNext('semester_selector') };
       case 'semester_selector':
@@ -779,7 +798,8 @@ export const FirstTimeTour: React.FC<FirstTimeTourProps> = ({
       case 'estimated_lab':
         return {
           stepNumber: 7,
-          title: 'Projects missing lab & activity marks to preview your grade early.',
+          title: 'Preview your grade before lab & activity marks come out.',
+          subtitle: 'Check this to estimate missing labs and activities at your chosen percentage.',
           compactTitle: true,
           onNext: () => handleStepNext('marks_entry'),
         };
@@ -805,25 +825,36 @@ export const FirstTimeTour: React.FC<FirstTimeTourProps> = ({
               }
               setTotalMarksBeat(2);
               setPenDrawn(false);
-              window.setTimeout(() => {
+              if (pollTimerRef.current !== null) {
+                window.clearTimeout(pollTimerRef.current);
+              }
+              pollTimerRef.current = window.setTimeout(() => {
+                if (!isOpen || currentStepRef.current !== 'change_total_marks') return;
                 measureTarget('change_total_marks', 2);
               }, 80);
             } else {
               closeMaxEditor();
-              navigateToStep('target_simulator');
+              navigateToStep('ca2_target_simulator');
             }
           },
         };
-      case 'target_simulator':
+      case 'ca2_target_simulator':
         return {
           stepNumber: 10,
-          title: 'Pick a target grade. See the marks you need.',
+          title: 'Plan your CA 2 score with Target Grade Simulator.',
+          subtitle: 'See the exact CA 2 test mark needed for S, A+, or A once CA 1 and ESE are entered.',
+          onNext: () => handleStepNext('target_simulator'),
+        };
+      case 'target_simulator':
+        return {
+          stepNumber: 11,
+          title: 'Pick a target grade. See the ESE marks you need.',
           subtitle: 'Calculates the exact exam score required based on your continuous assessment.',
           onNext: () => handleStepNext('grades_of_choice'),
         };
       case 'grades_of_choice':
         return {
-          stepNumber: 11,
+          stepNumber: 12,
           title: 'Already know your grades? Enter them here.',
           subtitle: 'Get your semester GPA without entering any marks.',
           onNext: () => handleStepNext('finish'),
@@ -858,25 +889,28 @@ export const FirstTimeTour: React.FC<FirstTimeTourProps> = ({
             initial={reduceMotion ? false : { opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={reduceMotion ? undefined : { opacity: 0 }}
-            transition={{ duration: reduceMotion ? 0 : 0.2, ease: smoothEase }}
+            transition={{ duration: reduceMotion ? 0 : 0.18, ease: smoothEase }}
             className="fixed inset-0 w-full h-full pointer-events-none z-[85]"
             aria-hidden="true"
           >
-            <path
+            <motion.path
+              key={`${currentStep}-${totalMarksBeat}`}
               d={circlePath}
               fill="none"
               stroke={penColor}
               strokeWidth={3}
               strokeLinecap="round"
               strokeLinejoin="round"
-              pathLength={100}
-              strokeDasharray={100}
-              strokeDashoffset={reduceMotion || penDrawn ? 0 : 100}
-              style={{
-                transition: reduceMotion
-                  ? 'none'
-                  : 'stroke-dashoffset 0.52s cubic-bezier(0.22, 1, 0.36, 1)',
-              }}
+              initial={reduceMotion ? false : { pathLength: 0, opacity: 0.45 }}
+              animate={{ pathLength: 1, opacity: 1 }}
+              transition={
+                reduceMotion
+                  ? { duration: 0 }
+                  : {
+                      pathLength: { duration: 0.58, ease: smoothEase },
+                      opacity: { duration: 0.16 },
+                    }
+              }
             />
           </motion.svg>
         )}
@@ -936,8 +970,8 @@ export const FirstTimeTour: React.FC<FirstTimeTourProps> = ({
               ref={cardRef}
               initial={reduceMotion ? false : { opacity: 0, scale: 0.96, top: cardPos.top, left: cardPos.left }}
               animate={{
-                opacity: targetRect ? 1 : 0.92,
-                scale: 1,
+                opacity: targetRect ? 1 : 0,
+                scale: targetRect ? 1 : 0.97,
                 top: cardPos.top,
                 left: cardPos.left,
               }}

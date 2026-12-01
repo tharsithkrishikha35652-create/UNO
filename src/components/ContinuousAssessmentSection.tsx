@@ -30,12 +30,16 @@ export function calculateTargetGradeCa2Requirement({
   if (totalWithoutCa2Test >= targetMinScore) {
     return { neededTest: 0, isImpossible: false, isAlreadySecured: true };
   }
-  const neededTest = testWeight > 0
-    ? Math.ceil(((targetMinScore - totalWithoutCa2Test) / testWeight) * numericTestMax)
+  const rawNeededTest = testWeight > 0
+    ? ((targetMinScore - totalWithoutCa2Test) / testWeight) * numericTestMax
     : numericTestMax + 1;
+  const isImpossible = rawNeededTest > numericTestMax + 1e-9;
+  const neededTest = isImpossible
+    ? Math.ceil(rawNeededTest)
+    : Math.min(numericTestMax, Math.ceil(rawNeededTest - 1e-9));
   return {
     neededTest,
-    isImpossible: neededTest > numericTestMax,
+    isImpossible,
     isAlreadySecured: false,
   };
 }
@@ -83,6 +87,7 @@ interface ContinuousAssessmentSectionProps {
   estimatePercentage?: number;
   onUncheckEstimate?: () => void;
   isSimulatorReady?: boolean;
+  isCa2BlockedByEse?: boolean;
   totalWithoutTest?: number;
 }
 
@@ -126,6 +131,7 @@ export const ContinuousAssessmentSection: React.FC<ContinuousAssessmentSectionPr
   estimatePercentage = 80,
   onUncheckEstimate,
   isSimulatorReady = false,
+  isCa2BlockedByEse = false,
   totalWithoutTest = 0,
 }) => {
   const hasLab = labWeight > 0;
@@ -188,7 +194,7 @@ export const ContinuousAssessmentSection: React.FC<ContinuousAssessmentSectionPr
     const handleClickOutside = (event: PointerEvent) => {
       if (editMaxRef.current && !editMaxRef.current.contains(event.target as Node)) {
         const val = parseFloat(tempMax);
-        if (!isNaN(val) && val > 0) {
+        if (Number.isFinite(val) && val >= 1) {
           if (test !== '' && test !== undefined && test !== null) {
             const scoredVal = typeof test === 'number' ? test : parseFloat(test);
             if (!isNaN(scoredVal) && scoredVal > val) {
@@ -671,6 +677,8 @@ export const ContinuousAssessmentSection: React.FC<ContinuousAssessmentSectionPr
         <div className="border-t border-slate-200 dark:border-slate-700 bg-white dark:bg-[#202024] p-3 sm:p-4">
           <button
             type="button"
+            id="tour-ca2-target-grade-simulator"
+            data-tour="ca2-target-grade-simulator"
             onClick={() => setIsCa2SimulatorOpen((open) => !open)}
             aria-expanded={isCa2SimulatorOpen}
             className="flex w-full cursor-pointer list-none items-center gap-2 py-1 !bg-transparent bg-transparent border-0 shadow-none focus-visible:outline-2 focus-visible:outline-[#172554] text-left"
@@ -701,6 +709,12 @@ export const ContinuousAssessmentSection: React.FC<ContinuousAssessmentSectionPr
                   <div className="mt-3 p-4 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#161618] text-center">
                     <p className="text-xs font-semibold text-slate-600 dark:text-slate-400">
                       Enter Continuous Assessment 1 and End Semester Examination marks to use the Target Grade Simulator.
+                    </p>
+                  </div>
+                ) : isCa2BlockedByEse ? (
+                  <div className="mt-3 p-4 rounded-xl border border-rose-200 dark:border-rose-900/50 bg-rose-50 dark:bg-rose-950/30 text-center" role="alert">
+                    <p className="text-xs font-semibold text-rose-700 dark:text-rose-300">
+                      Your entered End Semester Examination mark is below the 45% passing minimum. Improve the ESE mark first to pass and unlock CA 2 grade targets.
                     </p>
                   </div>
                 ) : (

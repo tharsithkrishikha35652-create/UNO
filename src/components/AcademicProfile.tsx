@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useRef, useState, type FormEvent } from 'react';
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { AnimatePresence, animate, motion, useMotionValue, useReducedMotion, useTransform } from 'motion/react';
 import { Check, ChevronDown, Copy, LoaderCircle, LogOut, MessageSquare, Share2, Sparkles, TableProperties, UsersRound, X } from 'lucide-react';
 import type { AcademicProfileData } from '../types';
 import type { SemesterNumber } from './SubjectSelectionDialog';
@@ -454,6 +454,114 @@ const ProfileDrawerBody: React.FC<ProfileDrawerProps> = ({
   const [referralNotice, setReferralNotice] = useState('');
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const editButtonRef = useRef<HTMLButtonElement>(null);
+  const asideRef = useRef<HTMLElement>(null);
+  const isClosingRef = useRef(false);
+  const dragX = useMotionValue(0);
+  const backdropDragOpacity = useTransform(dragX, [-340, 0], [0, 1]);
+
+  useEffect(() => {
+    if (isOpen) {
+      isClosingRef.current = false;
+      dragX.set(0);
+    }
+  }, [isOpen, dragX]);
+
+  useEffect(() => {
+    const aside = asideRef.current;
+    if (!isOpen || !aside) return;
+
+    let touchStartX = 0;
+    let touchStartY = 0;
+    let touchStartTime = 0;
+    let isDragging = false;
+    let canDrag = false;
+
+    const handleTouchStart = (e: TouchEvent) => {
+      if (isClosingRef.current) return;
+      const target = e.target as Element | null;
+      if (target && target.closest('input, textarea, select, [contenteditable="true"]')) {
+        canDrag = false;
+        return;
+      }
+      const touch = e.touches[0];
+      if (!touch) return;
+      touchStartX = touch.clientX;
+      touchStartY = touch.clientY;
+      touchStartTime = Date.now();
+      isDragging = false;
+      canDrag = true;
+    };
+
+    const handleTouchMove = (e: TouchEvent) => {
+      if (!canDrag || isClosingRef.current) return;
+      const touch = e.touches[0];
+      if (!touch) return;
+      const deltaX = touch.clientX - touchStartX;
+      const deltaY = touch.clientY - touchStartY;
+
+      if (!isDragging) {
+        if (Math.abs(deltaY) > Math.abs(deltaX) && Math.abs(deltaY) > 10) {
+          canDrag = false;
+          return;
+        }
+        if (deltaX < -20 && Math.abs(deltaX) > Math.abs(deltaY)) {
+          isDragging = true;
+          touchStartX = touch.clientX;
+          touchStartTime = Date.now();
+        }
+      }
+
+      if (isDragging) {
+        if (e.cancelable) e.preventDefault();
+        const offset = Math.min(0, touch.clientX - touchStartX);
+        dragX.set(offset);
+      }
+    };
+
+    const handleTouchEnd = (e: TouchEvent) => {
+      if (!isDragging) {
+        canDrag = false;
+        return;
+      }
+      const touch = e.changedTouches[0];
+      const endX = touch ? touch.clientX : touchStartX;
+      const deltaX = Math.min(0, endX - touchStartX);
+      const distanceLeft = Math.abs(deltaX);
+      const elapsed = Math.max(1, Date.now() - touchStartTime);
+      const velocityLeft = (distanceLeft / elapsed) * 1000;
+      const width = aside.getBoundingClientRect().width || 320;
+      const shouldDismiss = distanceLeft > Math.min(100, width * 0.25) || velocityLeft > 450;
+
+      if (shouldDismiss && !isClosingRef.current) {
+        isClosingRef.current = true;
+        animate(dragX, -(width + 24), {
+          duration: reduceMotion ? 0 : 0.22,
+          ease: [0.32, 0.72, 0, 1],
+        }).then(() => {
+          onClose();
+        });
+      } else {
+        animate(dragX, 0, {
+          type: 'spring',
+          damping: 28,
+          stiffness: 350,
+        });
+      }
+      isDragging = false;
+      canDrag = false;
+    };
+
+    aside.addEventListener('touchstart', handleTouchStart, { passive: true });
+    aside.addEventListener('touchmove', handleTouchMove, { passive: false });
+    aside.addEventListener('touchend', handleTouchEnd, { passive: true });
+    aside.addEventListener('touchcancel', handleTouchEnd, { passive: true });
+    return () => {
+      aside.removeEventListener('touchstart', handleTouchStart);
+      aside.removeEventListener('touchmove', handleTouchMove);
+      aside.removeEventListener('touchend', handleTouchEnd);
+      aside.removeEventListener('touchcancel', handleTouchEnd);
+    };
+  }, [isOpen, dragX, onClose, reduceMotion]);
 
   const referralMessage = [
     'Hey guys! Check out *CalCredit – Your new Academic Sidekick!* 🎓',
@@ -539,13 +647,17 @@ const ProfileDrawerBody: React.FC<ProfileDrawerProps> = ({
   }, [isOpen]);
 
   return (
-    <div className="fixed inset-0 z-[70] h-dvh max-h-dvh overflow-hidden" role="presentation">
-      <motion.button
-        type="button"
-        aria-label="Close profile"
-        tabIndex={-1}
+    <motion.div
+      className="fixed inset-0 z-[70] h-dvh max-h-dvh overflow-hidden"
+      role="presentation"
+      initial={reduceMotion ? false : 'initial'}
+      animate="animate"
+      exit={reduceMotion ? undefined : 'exit'}
+    >
+      <motion.div
+        aria-hidden="true"
         onClick={onClose}
-        className="absolute inset-0 h-full w-full bg-transparent border-0 p-0 cursor-pointer"
+        className="absolute inset-0 h-full w-full cursor-pointer"
         variants={reduceMotion ? undefined : motionVariants.backdrop}
         initial={reduceMotion ? { opacity: 1 } : 'initial'}
         animate="animate"
@@ -553,20 +665,26 @@ const ProfileDrawerBody: React.FC<ProfileDrawerProps> = ({
       >
         <motion.div
           className="h-full w-full bg-slate-950/60"
+          style={{ opacity: backdropDragOpacity }}
         />
-      </motion.button>
-      <motion.aside
-        id="academic-profile-drawer"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="academic-profile-title"
-        className="absolute inset-y-0 left-0 flex h-full max-h-dvh w-[86vw] max-w-[21rem] sm:max-w-sm flex-col rounded-r-2xl border-r border-slate-300 dark:border-slate-800 bg-white dark:bg-[#161618] shadow-2xl overflow-hidden"
+      </motion.div>
+      <motion.div
+        className="absolute inset-y-0 left-0 flex h-full max-h-dvh w-[86vw] max-w-[21rem] sm:max-w-sm"
         initial={reduceMotion ? { x: 0 } : { x: '-100%' }}
         animate={{ x: 0 }}
         exit={reduceMotion ? undefined : { x: '-100%' }}
         transition={reduceMotion ? { duration: 0 } : transitions.overlay}
         style={{ willChange: 'transform' }}
       >
+        <motion.aside
+          ref={asideRef}
+          id="academic-profile-drawer"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="academic-profile-title"
+          className="flex h-full max-h-dvh w-full flex-col rounded-r-2xl border-r border-slate-300 dark:border-slate-800 bg-white dark:bg-[#161618] shadow-2xl overflow-hidden"
+          style={{ x: dragX, willChange: 'transform' }}
+        >
         <header className="shrink-0 flex items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-[#161618] px-3.5 sm:px-4 py-2 pt-[calc(0.5rem+var(--safe-area-top))]">
           <div className="flex items-center gap-2.5">
             {editing ? (
@@ -879,8 +997,9 @@ const ProfileDrawerBody: React.FC<ProfileDrawerProps> = ({
             </button>
           </footer>
         )}
-      </motion.aside>
-    </div>
+        </motion.aside>
+      </motion.div>
+    </motion.div>
   );
 };
 
