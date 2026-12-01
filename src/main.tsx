@@ -1,7 +1,47 @@
+import React from 'react';
 import {createRoot} from 'react-dom/client';
 import { SplashScreen } from '@capacitor/splash-screen';
 import App from './App.tsx';
 import './index.css';
+
+class RootErrorBoundary extends React.Component<
+  { children: React.ReactNode },
+  { error: Error | null }
+> {
+  state: { error: Error | null } = { error: null };
+
+  static getDerivedStateFromError(error: Error) {
+    return { error };
+  }
+
+  componentDidCatch(error: Error, info: React.ErrorInfo) {
+    console.error('[CalCredit] Unhandled render error:', error, info);
+  }
+
+  render() {
+    if (this.state.error) {
+      return (
+        <main className="min-h-screen flex items-center justify-center bg-[#F7F1E1] text-[#1B1815] dark:bg-[#14110F] dark:text-[#F5EEDC] p-6">
+          <section className="max-w-md w-full space-y-4">
+            <p className="text-xs font-bold uppercase tracking-widest text-[#E23B22]">
+              Something went wrong
+            </p>
+            <h1 className="text-2xl font-extrabold">Unable to open workspace</h1>
+            <p className="text-sm opacity-75 break-words">{this.state.error.message}</p>
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="rounded-xl bg-[#E23B22] px-5 py-3 text-sm font-bold text-white cursor-pointer"
+            >
+              Reload App
+            </button>
+          </section>
+        </main>
+      );
+    }
+    return this.props.children;
+  }
+}
 
 // If the launch animation has already played this session, dismiss native splash immediately.
 // Otherwise, the native splash screen is dismissed smoothly once LaunchAnimation mounts into DOM.
@@ -59,4 +99,8 @@ if (typeof window !== 'undefined') {
   }
 }
 
-createRoot(document.getElementById('root')!).render(<App />);
+createRoot(document.getElementById('root')!).render(
+  <RootErrorBoundary>
+    <App />
+  </RootErrorBoundary>
+);

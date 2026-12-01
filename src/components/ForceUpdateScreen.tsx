@@ -1,7 +1,8 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import CalCreditLogo from './CalCreditLogo';
 import { Download, RefreshCw } from 'lucide-react';
 import type { AppVersionConfig } from '../versionUtils';
+import { trackEvent } from '../analytics';
 
 interface ForceUpdateScreenProps {
   currentVersion: string;
@@ -19,6 +20,14 @@ export const ForceUpdateScreen: React.FC<ForceUpdateScreenProps> = ({
   // Detect Google Drive link or primary update link
   const driveLink = config.driveUrl || (config.updateUrl?.includes('drive.google.com') ? config.updateUrl : '');
   const activeDownloadUrl = driveLink || config.updateUrl;
+
+  useEffect(() => {
+    trackEvent('force_update_shown', {
+      mode: isMaintenance ? 'maintenance' : 'update',
+      current_version: currentVersion,
+      minimum_version: config.minimumVersion,
+    });
+  }, [isMaintenance, currentVersion, config.minimumVersion]);
 
   return (
     <div

@@ -1,6 +1,7 @@
 import React, { useEffect, useState, type FormEvent } from 'react';
 import { getIdTokenResult, type User } from 'firebase/auth';
 import { logSecurityEvent } from '../securityLogger';
+import { trackEvent } from '../analytics';
 import {
   AlertCircle,
   CheckCircle2,
@@ -164,6 +165,7 @@ export const FeedbackHub: React.FC<FeedbackHubProps> = ({ user, guestMode }) => 
     setSuccessMessage('');
     try {
       const nextCount = await submitFeedback({ uid: user.uid, email: user.email }, trimmedMessage, category);
+      trackEvent('feedback_submitted', { category });
       setMessage('');
       setCategory('General');
       setDailyCount(nextCount);

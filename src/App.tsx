@@ -99,6 +99,7 @@ import {
   type AppVersionConfig,
 } from "./versionUtils";
 import { auth, firebaseConfigReady, firebaseValidationError } from "./firebase";
+import { trackEvent } from "./analytics";
 import { logSecurityEvent } from "./securityLogger";
 import {
   importLegacySubjects,
@@ -745,6 +746,7 @@ export default function App() {
       React.startTransition(() => {
         setTheme(nextTheme);
       });
+      trackEvent("theme_changed", { theme: nextTheme });
       window.setTimeout(() => {
         try {
           window.localStorage.setItem(THEME_STORAGE_KEY, nextTheme);
@@ -1252,6 +1254,7 @@ function AuthenticatedApp({
 
   const handleCloseTour = useCallback(() => {
     forceUnlockTourScroll();
+    trackEvent("tutorial_complete");
     try {
       localStorage.setItem(TOUR_STORAGE_KEY, "true");
     } catch {}
@@ -1273,6 +1276,7 @@ function AuthenticatedApp({
     }
 
     const launchTourWhenIdle = () => {
+      trackEvent("tutorial_begin");
       setIsTourActive(true);
     };
 
@@ -1777,6 +1781,20 @@ function AuthenticatedApp({
     dialogReturnFocusRef.current.focus();
     dialogReturnFocusRef.current = null;
   }, [isDialogOpen]);
+
+  useEffect(() => {
+    const screenName = showFeedbackHub
+      ? "feedback"
+      : showCredits
+      ? "credits"
+      : isDesktopCoursesOpen
+      ? "courses"
+      : activeTab;
+    trackEvent("screen_view", { screen_name: screenName });
+    if (screenName === "credits") {
+      trackEvent("credits_opened");
+    }
+  }, [activeTab, showFeedbackHub, showCredits, isDesktopCoursesOpen]);
 
   useEffect(() => {
     if (!Capacitor.isNativePlatform()) return;
@@ -2369,6 +2387,10 @@ function AuthenticatedApp({
     setProfile(nextProfile);
     setSelectedSemester(nextSemester);
     setActiveTab(nextActiveTab);
+    trackEvent("academic_profile_saved", {
+      department: nextProfile.department,
+      semester: nextSemester,
+    });
     if (selectedSemester !== nextSemester) {
       setIsEditorOpen(false);
       setIsMobileCoursesOpen(false);
@@ -2623,6 +2645,13 @@ function AuthenticatedApp({
 
     setCalculationState("calculating");
     showToastError("");
+    trackEvent("grade_calculated", {
+      course_type: calculationBreakdown.courseTypeLabel,
+      grade: calculationBreakdown.grade.letter,
+      department: currentDepartment,
+      semester: selectedSemester ?? 0,
+      estimate_enabled: estimateWasApplied,
+    });
     const gradeRecord = {
       inputSignature,
       credits: course?.credits ?? 0,

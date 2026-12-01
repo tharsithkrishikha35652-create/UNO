@@ -11,6 +11,7 @@ import {
 } from 'firebase/auth';
 import { AlertCircle, Check, LoaderCircle, Search, X } from 'lucide-react';
 import { auth } from '../firebase';
+import { trackEvent } from '../analytics';
 import { logSecurityEvent } from '../securityLogger';
 import { ThemeToggle, type AppTheme } from './ThemeToggle';
 import { motionVariants } from '../motion';
@@ -268,23 +269,59 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
     const label = OAUTH_PROVIDER_LABELS[providerKey];
     try {
       if (Capacitor.isNativePlatform()) {
-        const result =
-          providerKey === 'google'
-            ? await FirebaseAuthentication.signInWithGoogle()
-            : await FirebaseAuthentication.signInWithMicrosoft();
-        const idToken = result.credential?.idToken;
-        if (!idToken) {
-          throw new Error(`No ID token received from native ${label} Sign-In.`);
+        if (providerKey === 'google') {
+          const result = await FirebaseAuthentication.signInWithGoogle();
+          const idToken = result.credential?.idToken;
+          if (!idToken) {
+            throw new Error(`No ID token received from native ${label} Sign-In.`);
+          }
+          const credential = GoogleAuthProvider.credential(idToken, result.credential?.accessToken);
+          await signInWithCredential(auth, credential);
+          logSecurityEvent('AUTH_LOGIN_SUCCESS', 'info', { provider: providerKey, platform: 'native' });
+          trackEvent('login', { method: providerKey === 'google' ? 'google' : 'microsoft.com', platform: 'native' });
+        } else {
+          const result = await FirebaseAuthentication.signInWithMicrosoft({
+            customParameters: [{ key: 'prompt', value: 'select_account' }],
+          });
+          const idToken = result.credential?.idToken;
+          const accessToken = result.credential?.accessToken;
+          const msProvider = new OAuthProvider('microsoft.com');
+          let exchanged = false;
+
+          if (idToken) {
+            try {
+              await signInWithCredential(
+                auth,
+                msProvider.credential({ idToken, accessToken })
+              );
+              exchanged = true;
+            } catch {
+              // Native OAuthProvider may attach an internal nonce not exposed to JS; try accessToken or popup fallback.
+            }
+          }
+
+          if (!exchanged && accessToken) {
+            try {
+              await signInWithCredential(
+                auth,
+                msProvider.credential({ accessToken })
+              );
+              exchanged = true;
+            } catch {
+              // Fall back to JS OAuth popup below if native accessToken cannot be exchanged directly.
+            }
+          }
+
+          if (!exchanged) {
+            await FirebaseAuthentication.signOut().catch(() => {});
+            const fallbackProvider = new OAuthProvider('microsoft.com');
+            fallbackProvider.setCustomParameters({ prompt: 'select_account' });
+            await signInWithPopup(auth, fallbackProvider);
+          }
+
+          logSecurityEvent('AUTH_LOGIN_SUCCESS', 'info', { provider: providerKey, platform: 'native' });
+          trackEvent('login', { method: 'microsoft.com', platform: 'native' });
         }
-        const credential =
-          providerKey === 'google'
-            ? GoogleAuthProvider.credential(idToken, result.credential?.accessToken)
-            : new OAuthProvider('microsoft.com').credential({
-                idToken,
-                accessToken: result.credential?.accessToken,
-              });
-        await signInWithCredential(auth, credential);
-        logSecurityEvent('AUTH_LOGIN_SUCCESS', 'info', { provider: providerKey, platform: 'native' });
       } else {
         const provider =
           providerKey === 'google'
@@ -293,6 +330,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
         provider.setCustomParameters({ prompt: 'select_account' });
         await signInWithPopup(auth, provider);
         logSecurityEvent('AUTH_LOGIN_SUCCESS', 'info', { provider: providerKey, platform: 'web_popup' });
+        trackEvent('login', { method: providerKey === 'google' ? 'google' : 'microsoft.com', platform: 'web' });
       }
     } catch (authError) {
       const code = typeof authError === 'object' && authError !== null && 'code' in authError
@@ -603,6 +641,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                 type="button"
                 onClick={() => {
                   setShowGuestDeptModal(false);
+                  trackEvent('login', { method: 'guest', department: guestDeptChoice });
                   onContinueAsGuest(guestDeptChoice);
                 }}
                 className="rounded-xl bg-[#172554] px-5 py-2 text-xs font-bold text-white hover:bg-[#1e3a8a] transition-colors shadow-xs cursor-pointer"

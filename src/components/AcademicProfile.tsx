@@ -4,6 +4,7 @@ import { Check, ChevronDown, Copy, LoaderCircle, LogOut, MessageSquare, Share2, 
 import type { AcademicProfileData } from '../types';
 import type { SemesterNumber } from './SubjectSelectionDialog';
 import { ThemeToggle, type AppTheme } from './ThemeToggle';
+import { trackEvent } from '../analytics';
 import CalCreditLogo from './CalCreditLogo';
 import { motionVariants, transitions } from '../motion';
 import { CURRENT_APP_VERSION } from '../versionUtils';
@@ -579,7 +580,7 @@ const ProfileDrawerBody: React.FC<ProfileDrawerProps> = ({
     'https://github.com/project-calcredit/CalCredit-Releases/releases/download/v1.2.1/CalCredit-v1.2.1.apk',
     '',
     '*iOS:*',
-    'https://project-uno-5b7c1.web.app/download',
+    'https://calcredit.web.app/download',
   ].join('\n');
 
   const copyText = async (text: string) => {
@@ -916,6 +917,7 @@ const ProfileDrawerBody: React.FC<ProfileDrawerProps> = ({
                       type="button"
                       onClick={async () => {
                         const copied = await copyText(referralMessage);
+                        if (copied) trackEvent('share', { content_type: 'referral', method: 'copy_link' });
                         setReferralNotice(copied ? 'Invite message and download links copied.' : 'Could not copy the invite. Please try again.');
                       }}
                       className="flex min-h-11 w-full items-center gap-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#252528] px-3 text-left text-xs font-bold text-[#172554] dark:text-slate-100 transition-colors hover:bg-slate-50 dark:hover:bg-[#2e2e32] focus-visible:outline-2 focus-visible:outline-[#d97757] dark:focus-visible:outline-[#e08564] cursor-pointer"
@@ -929,6 +931,7 @@ const ProfileDrawerBody: React.FC<ProfileDrawerProps> = ({
                       href={`https://wa.me/?text=${encodeURIComponent(referralMessage)}`}
                       target="_blank"
                       rel="noopener noreferrer"
+                      onClick={() => trackEvent('share', { content_type: 'referral', method: 'whatsapp' })}
                       className="flex min-h-11 w-full items-center gap-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#252528] px-3 text-left text-xs font-bold text-[#172554] dark:text-slate-100 transition-colors hover:bg-slate-50 dark:hover:bg-[#2e2e32] focus-visible:outline-2 focus-visible:outline-[#d97757] dark:focus-visible:outline-[#e08564] cursor-pointer"
                     >
                       <span className="flex h-5 w-5 shrink-0 items-center justify-center" aria-hidden="true">
@@ -941,6 +944,7 @@ const ProfileDrawerBody: React.FC<ProfileDrawerProps> = ({
                       target="_blank"
                       rel="noopener noreferrer"
                       onClick={async () => {
+                        trackEvent('share', { content_type: 'referral', method: 'instagram' });
                         const copied = await copyText(referralMessage);
                         setReferralNotice(copied
                           ? 'Invite message copied. Paste it into Instagram.'
